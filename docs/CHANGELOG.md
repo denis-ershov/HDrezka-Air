@@ -24,3 +24,4 @@
 - Полная проверка TypeScript (`npm run typecheck`) проходит с **0 ошибок** по всему проекту.
 - GitHub Actions: [`.github/workflows/ci.yml`](file:///e:/DEV/Project/HDrezka%20Air/.github/workflows/ci.yml) и [`.github/workflows/android-build.yml`](file:///e:/DEV/Project/HDrezka%20Air/.github/workflows/android-build.yml) (сборка APK по ABI + `checksums.sha256`).
 - Документация: [`docs/SERVICE_RULES.md`](file:///e:/DEV/Project/HDrezka%20Air/docs/SERVICE_RULES.md), [`docs/ARCHITECTURE.md`](file:///e:/DEV/Project/HDrezka%20Air/docs/ARCHITECTURE.md), [`docs/IMPLEMENTATION_PLAN.md`](file:///e:/DEV/Project/HDrezka%20Air/docs/IMPLEMENTATION_PLAN.md), [`docs/REFERENCE_AUDIT.md`](file:///e:/DEV/Project/HDrezka%20Air/docs/REFERENCE_AUDIT.md), [`docs/APK_ANALYSIS.md`](file:///e:/DEV/Project/HDrezka%20Air/docs/APK_ANALYSIS.md).
+- Community Standards GitHub: `CODE_OF_CONDUCT.md`, `CONTRIBUTING.md`, `SECURITY.md`, `ACCESSIBILITY.md`, шаблоны Issues и Pull Request.
