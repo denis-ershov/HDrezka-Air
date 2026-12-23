@@ -47,13 +47,14 @@ const withAbiSplits = (
     throw new Error('[withAbiSplits] No top-level `android {` block found in build.gradle.');
   }
 
+  const defaultAbisCsv = abis.join(',');
   const splits = [
     `    ${GENERATED_MARKER}`,
     '    splits {',
     '        abi {',
     '            enable true',
     '            reset()',
-    `            include ${abis.map((abi) => `'${abi}'`).join(', ')}`,
+    `            include(*((project.findProperty('reactNativeArchitectures') ?: '${defaultAbisCsv}').toString().split(',')*.trim()))`,
     `            universalApk ${universalApk}`,
     '        }',
     '    }',

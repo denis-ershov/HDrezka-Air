@@ -17,6 +17,7 @@
 
 ### Локальная среда сборки и тестирования
 - Добавлен скрипт [`scripts/tv-build-test.ps1`](file:///e:/DEV/Project/HDrezka%20Air/scripts/tv-build-test.ps1) и npm-команды `npm run build:local` (`-BuildOnly`, экспорт APK в `dist/`) и `npm run tv:deploy` для локальной сборки Android Release APK (с поддержкой `E:\Android` и `GRADLE_USER_HOME`), автоустановки на ТВ по ADB (с автоопределением ABI), проверки RAM и снятия скриншотов.
+- Добавлена поддержка локальных эмуляторов ПК (Android TV + смартфон) на `E:\Android`: скрипт [`scripts/emu.ps1`](file:///e:/DEV/Project/HDrezka%20Air/scripts/emu.ps1), команды `npm run emu:tv`, `npm run emu:phone`, `npm run emu:both`, `npm run emu:deploy`, а также динамическая поддержка `-PreactNativeArchitectures=x86_64` в [`plugins/withAbiSplits.js`](file:///e:/DEV/Project/HDrezka%20Air/plugins/withAbiSplits.js).
 
 ## [0.1.0] — 2026-12-23 (Стартовый релиз HDrezka Air)
 

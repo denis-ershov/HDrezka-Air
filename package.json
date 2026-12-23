@@ -18,6 +18,10 @@
     "adb:install:dev": "adb install android/app/build/outputs/apk/release/app-release.apk",
     "build:local": "powershell -ExecutionPolicy Bypass -File scripts/tv-build-test.ps1 -BuildOnly",
     "tv:deploy": "powershell -ExecutionPolicy Bypass -File scripts/tv-build-test.ps1",
+    "emu:tv": "powershell -ExecutionPolicy Bypass -File scripts/emu.ps1 -Action tv",
+    "emu:phone": "powershell -ExecutionPolicy Bypass -File scripts/emu.ps1 -Action phone",
+    "emu:both": "powershell -ExecutionPolicy Bypass -File scripts/emu.ps1 -Action both",
+    "emu:deploy": "powershell -ExecutionPolicy Bypass -File scripts/emu.ps1 -Action deploy",
     "postinstall": "patch-package"
   },
   "dependencies": {
