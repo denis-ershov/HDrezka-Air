@@ -7,6 +7,7 @@ import { useThemedStyles } from 'Hooks/useThemedStyles';
 import {
   AirLanBridgeMode,
   AirLanBridgeSession,
+  AirLanHandoffPayload,
   AirLanLoginPayload,
   AirLanSubtitlePayload,
   startAirLanBridge,
@@ -23,6 +24,7 @@ export interface AirLanBridgeOverlayProps {
   mode: AirLanBridgeMode;
   onLoginReceived?: (payload: AirLanLoginPayload) => void;
   onSubtitleReceived?: (payload: AirLanSubtitlePayload) => void;
+  onHandoffReceived?: (payload: AirLanHandoffPayload) => void;
 }
 
 function formatPin(pin: string): string {
@@ -113,6 +115,7 @@ export function AirLanBridgeOverlay({
   mode,
   onLoginReceived,
   onSubtitleReceived,
+  onHandoffReceived,
 }: AirLanBridgeOverlayProps) {
   const { scale } = useAppTheme();
   const styles = useThemedStyles(componentStyles);
@@ -156,17 +159,27 @@ export function AirLanBridgeOverlay({
       })
       : null;
 
+    const handoffSub = onHandoffReceived
+      ? subscribeAirLanBridge<AirLanHandoffPayload>('onHandoffReceived', (payload) => {
+        onHandoffReceived(payload);
+        overlayRef.current?.close();
+      })
+      : null;
+
     return () => {
       loginSub?.remove();
       subSub?.remove();
+      handoffSub?.remove();
     };
-  }, [session, onLoginReceived, onSubtitleReceived, overlayRef]);
+  }, [session, onLoginReceived, onSubtitleReceived, onHandoffReceived, overlayRef]);
 
   useEffect(() => () => stopAirLanBridge(), []);
 
   const title = mode === 'subtitles'
     ? 'Субтитры с телефона или ПК (QR / LAN)'
-    : 'Вход по QR-коду или с ПК (LAN)';
+    : mode === 'handoff'
+      ? 'Продолжить на ТВ с браузера (QR / LAN)'
+      : 'Вход по QR-коду или с ПК (LAN)';
 
   return (
     <ThemedOverlay

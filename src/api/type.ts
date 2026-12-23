@@ -133,7 +133,7 @@ export interface ApiInterface {
     seasonId: string,
     episodeId: string
   ) => Promise<FilmVideoInterface>;
-  saveWatch: (film: FilmInterface, voice: FilmVoiceInterface) => Promise<void>;
+  saveWatch: (film: FilmInterface, voice: FilmVoiceInterface, currentTimeSec?: number) => Promise<void>;
   saveScheduleWatch: (id: string) => Promise<void>;
   postRating: (filmId: string, rating: number) => Promise<ApiRatingInterface>;
 

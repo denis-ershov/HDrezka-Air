@@ -2,6 +2,23 @@
 
 Все значимые изменения проекта фиксируются в этом файле. Версии синхронизированы с `package.json` и `app.json`.
 
+## [0.2.0] — 2026-12-23 (Этапы 4 и 5: Субтитры в плеере, Синхронизация/Handoff и UX-функции)
+
+### Этап 4 — Полная система субтитров в плеере
+- Добавлен парсер реплик [`subtitleCueParser.ts`](file:///e:/DEV/Project/HDrezka%20Air/src/air/subtitles/subtitleCueParser.ts) (SRT / WebVTT / ASS / SSA, бинарный поиск `O(log N)`, мгновенный сдвиг задержки `offsetMs` и пересчёт FPS без перезагрузки видеопотока).
+- Добавлено хранилище субтитров per-episode и глобальных API-ключей [`subtitleStore.ts`](file:///e:/DEV/Project/HDrezka%20Air/src/air/subtitles/subtitleStore.ts).
+- Добавлены слой рендеринга пользовательских/двойных субтитров [`AirDualSubtitlesLayer.tsx`](file:///e:/DEV/Project/HDrezka%20Air/src/air/components/AirDualSubtitlesLayer.tsx) и меню субтитров [`AirSubtitlesOverlay.tsx`](file:///e:/DEV/Project/HDrezka%20Air/src/air/components/AirSubtitlesOverlay.tsx) (загрузка с телефона/ПК по QR/LAN с UTF-8/Windows-1251, онлайн-поиск в OpenSubtitles.com и SubDL, сдвиг `±50 / ±500 мс`, пересчёт FPS, двойные субтитры), подключённые в [`Player.component.atv.tsx`](file:///e:/DEV/Project/HDrezka%20Air/src/component/Player/Player.component.atv.tsx).
+
+### Синхронизация прогресса и Browser ↔ TV Handoff
+- Добавлен модуль [`progressSync.ts`](file:///e:/DEV/Project/HDrezka%20Air/src/air/sync/progressSync.ts): LWW-слияние таймкодов, генератор браузерного букмарклета для передачи URL + `video.currentTime` на ТВ и опциональный клиент `WebDavProgressSyncClient` (без передачи учётных данных и cookies HDrezka).
+- В [`AirLanHttpServer.kt`](file:///e:/DEV/Project/HDrezka%20Air/modules/air-lan-bridge/android/src/main/java/expo/modules/airlanbridge/AirLanHttpServer.kt) и [`AirLanBridgeOverlay.tsx`](file:///e:/DEV/Project/HDrezka%20Air/src/air/components/AirLanBridgeOverlay.tsx) добавлен полноценный режим `mode="handoff"` с веб-формой передачи ссылки и отметки времени.
+- Обновлён `RezkaApi.saveWatch` ([`src/api/RezkaApi/index.ts`](file:///e:/DEV/Project/HDrezka%20Air/src/api/RezkaApi/index.ts), [`src/api/type.ts`](file:///e:/DEV/Project/HDrezka%20Air/src/api/type.ts)): передача реального `currentTimeSec` и автоматическое отключение отправки при активном режиме инкогнито.
+
+### Этап 5 — Пользовательские функции (UX)
+- Добавлены [`uxSettingsStore.ts`](file:///e:/DEV/Project/HDrezka%20Air/src/air/ux/uxSettingsStore.ts), [`uxHelpers.ts`](file:///e:/DEV/Project/HDrezka%20Air/src/air/ux/uxHelpers.ts) и [`focusMemory.ts`](file:///e:/DEV/Project/HDrezka%20Air/src/air/ux/focusMemory.ts): локальные профили (`Основной` / `Детский` с PIN-защитой и жанровым фильтром), режим инкогнито, защита от спойлеров, настраиваемые секции главной, пользовательские локальные подборки и память D-Pad фокуса.
+- Добавлена кнопка быстрого пропуска заставок [`AirSkipIntroButton.tsx`](file:///e:/DEV/Project/HDrezka%20Air/src/air/components/AirSkipIntroButton.tsx) в плеере и расширена секция настроек [`AirSettingsSection.tsx`](file:///e:/DEV/Project/HDrezka%20Air/src/air/components/AirSettingsSection.tsx).
+- Добавлены unit-тесты [`test/airStage4And5.test.ts`](file:///e:/DEV/Project/HDrezka%20Air/test/airStage4And5.test.ts).
+
 ## [0.1.1] — 2026-12-23 (Правки иконок, тёмная тема ТВ, QR-вход и локальная среда тестов)
 
 ### Брендинг, иконки и запуск на ТВ

@@ -312,6 +312,15 @@ if (mode === 'subtitles') {
     const r = await fetch('/api/subtitles', { method:'POST', headers:{...authHeaders(),'X-Air-Filename':encodeURIComponent(f.name)}, body:f });
     st.textContent = r.ok ? 'Субтитры отправлены на ТВ!' : 'Ошибка отправки (проверьте PIN и формат).';
   };
+} else if (mode === 'handoff') {
+  app.innerHTML = '<label>Ссылка на фильм/сериал</label><input id="url" placeholder="https://..."/><label>Отметка времени (сек или мм:сс)</label><input id="pos" placeholder="05:30 или 330"/><button id="send">Продолжить на ТВ</button>';
+  document.getElementById('send').onclick = async () => {
+    const raw = (document.getElementById('pos').value || '0').trim();
+    const parts = raw.split(':').map(Number);
+    const sec = parts.length === 2 ? (parts[0]*60 + parts[1]) : parts.length === 3 ? (parts[0]*3600 + parts[1]*60 + parts[2]) : (Number(raw) || 0);
+    const r = await fetch('/api/handoff', { method:'POST', headers:{...authHeaders(),'Content-Type':'application/json'}, body:JSON.stringify({url:document.getElementById('url').value,positionSec:sec}) });
+    st.textContent = r.ok ? 'Отправлено на ТВ! Открываю на ' + sec + ' сек...' : 'Ошибка (проверьте PIN-код).';
+  };
 } else {
   app.innerHTML = '<label>Логин / Email</label><input id="user" autocomplete="username"/><label>Пароль</label><input id="pass" type="password" autocomplete="current-password"/><label>Зеркало HTTPS (опционально)</label><input id="mirror" placeholder="https://..."/><p style="font-size:12px;color:#9ca3af;margin-top:8px">Данные передаются напрямую на ваш ТВ в домашней Wi-Fi сети, пароль не сохраняется.</p><button id="send">Войти на ТВ</button>';
   document.getElementById('send').onclick = async () => {

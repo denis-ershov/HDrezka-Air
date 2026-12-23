@@ -141,3 +141,8 @@ flowchart TB
   - Решение принимается **исключительно по фактическим замерам** после Этапа 2 на целевом слабом устройстве (1–2 ГБ RAM).
   - Если после оптимизаций RN TV достигнуты цели (−40% RAM, −30% cold start, −60% slow frames, −30% CPU) — остаёмся на гибриде (RN TV + Kotlin/Media3).
   - Если базовый overhead Hermes + RN + Reanimated на 1–2 ГБ ТВ не позволяет достичь целей (например, RSS > 180–220 МБ в каталоге или > 15% janky frames) — запускаем поэтапную замену ТВ-экранов на **Compose for TV** с сохранением уже написанных Kotlin-модулей плеера, субтитров и API.
+
+### 3.9. Пользовательские UX-модули и синхронизация (`src/air/ux/`, `src/air/sync/`)
+- **Субтитры в плеере (`src/air/subtitles/subtitleCueParser.ts`, `subtitleStore.ts`, `AirSubtitlesOverlay.tsx`, `AirDualSubtitlesLayer.tsx`):** парсинг SRT/VTT/ASS/SSA в реплики с поиском `O(log N)`, мгновенный сдвиг `offsetMs` и FPS-пересчёт без рестарта Media3, одновременный показ двух языков (Dual Subtitles), загрузка через QR/LAN и онлайн-поиск (OpenSubtitles.com, SubDL).
+- **Синхронизация прогресса (`src/air/sync/progressSync.ts`):** LWW-слияние таймкодов, генератор браузерного букмарклета для передачи URL + `video.currentTime` на `/api/handoff` и опциональный `WebDavProgressSyncClient` (без передачи учётных данных и cookies HDrezka).
+- **UX-функции (`src/air/ux/uxSettingsStore.ts`, `uxHelpers.ts`, `focusMemory.ts`, `AirSkipIntroButton.tsx`):** локальные профили (`Основной` / `Детский` с PIN и возрастным фильтром), режим инкогнито (отключает `saveWatch`), защита от спойлеров, пропуск заставок в плеере, пользовательские локальные подборки и память D-Pad фокуса.

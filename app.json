@@ -2,7 +2,7 @@
   "name": "HDrezka Air",
   "slug": "hdrezka-air",
   "scheme": "hdrezka-air",
-  "version": "0.1.1",
+  "version": "0.2.0",
   "userInterfaceStyle": "dark",
   "icon": "./assets/images/app-icon-rounded.png",
   "assetBundlePatterns": [
@@ -16,7 +16,7 @@
       "foregroundImage": "./assets/images/app-icon-android-adaptive-foreground.png",
       "backgroundImage": "./assets/images/app-icon-android-adaptive-background.png"
     },
-    "versionCode": 2,
+    "versionCode": 3,
     "permissions": [],
     "intentFilters": [
       {

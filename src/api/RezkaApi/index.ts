@@ -1,5 +1,6 @@
 /* eslint-disable max-len */
 import { airListCache } from 'Air/cache/listCache';
+import { getAirUxSettings } from 'Air/ux/uxSettingsStore';
 import { ApiInterface, ApiInterfaceConfig, ApiServiceType } from 'Api/type';
 import * as Device from 'expo-device';
 import { t } from 'i18n/translate';
@@ -1268,16 +1269,23 @@ const RezkaApi: RezkaApiInterface = {
     }
   },
 
-  async saveWatch(film, voice) {
+  async saveWatch(film, voice, currentTimeSec?: number) {
+    if (getAirUxSettings().incognitoMode) {
+      return;
+    }
+
     const { id: filmId } = film;
     const { id: voiceId } = voice;
+    const safeTime = currentTimeSec && currentTimeSec > 1
+      ? String(Math.floor(currentTimeSec))
+      : '1';
 
     this.postJson<JSONResult>('/ajax/send_save', {
       post_id: filmId,
       translator_id: voiceId,
       season: voice.lastSeasonId ?? '0',
       episode: voice.lastEpisodeId ?? '0',
-      current_time: '1',
+      current_time: safeTime,
     });
 
     // res.success is always false for some reason ¯\_(ツ)_/¯

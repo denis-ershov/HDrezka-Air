@@ -1,6 +1,17 @@
 import { setFocus } from '@noriginmedia/norigin-spatial-navigation-core';
 import { FocusContext, useFocusable } from '@noriginmedia/norigin-spatial-navigation-react-native-tvos';
+import { AirDualSubtitlesLayer } from 'Air/components/AirDualSubtitlesLayer';
 import { AirPlayerStatsHud } from 'Air/components/AirPlayerStatsHud';
+import { AirSkipIntroButton } from 'Air/components/AirSkipIntroButton';
+import { AirSubtitlesOverlay } from 'Air/components/AirSubtitlesOverlay';
+import { AirSubtitleCue } from 'Air/subtitles/subtitleCueParser';
+import {
+  AirEpisodeSubtitlePrefs,
+  getEpisodeSubtitlePrefs,
+  saveEpisodeSubtitlePrefs,
+  useAirSubtitleGlobalConfig,
+} from 'Air/subtitles/subtitleStore';
+import { useAirUxSettings } from 'Air/ux/uxSettingsStore';
 import { BookmarksOverlay } from 'Component/BookmarksOverlay';
 import { CommentsOverlay } from 'Component/CommentsOverlay';
 import { Loader } from 'Component/Loader';
@@ -12,6 +23,7 @@ import { PlayerProgressBar } from 'Component/PlayerProgressBar';
 import { PlayerSubtitlesStyleSelector } from 'Component/PlayerSubtitlesStyleSelector';
 import { PlayerVideoSelector } from 'Component/PlayerVideoSelector';
 import { ThemedDropdown } from 'Component/ThemedDropdown';
+import { ThemedOverlayRef } from 'Component/ThemedOverlay/ThemedOverlay.type';
 import { ThemedPressable } from 'Component/ThemedPressable';
 import { ThemedText } from 'Component/ThemedText';
 import { useConfigContext } from 'Context/ConfigContext';
@@ -34,6 +46,7 @@ import Server from 'lucide-react-native/icons/server';
 import Settings2 from 'lucide-react-native/icons/settings-2';
 import SkipBack from 'lucide-react-native/icons/skip-back';
 import SkipForward from 'lucide-react-native/icons/skip-forward';
+import SubtitlesIcon from 'lucide-react-native/icons/subtitles';
 import Type from 'lucide-react-native/icons/type';
 import Undo2 from 'lucide-react-native/icons/undo-2';
 import {
@@ -42,6 +55,7 @@ import {
   useCallback,
   useEffect,
   useEffectEvent,
+  useRef,
   useState,
 } from 'react';
 import {
@@ -203,6 +217,72 @@ export function PlayerComponent({
   const [hideActions, setHideActions] = useState(false);
   const [isScrubbing, setIsScrubbing] = useState(false);
   const [isCommentsOpen, setIsCommentsOpen] = useState(false);
+  const airSubtitlesOverlayRef = useRef<ThemedOverlayRef>(null);
+  const airSubGlobal = useAirSubtitleGlobalConfig();
+  const airUx = useAirUxSettings();
+  const [airSubPrefs, setAirSubPrefs] = useState<AirEpisodeSubtitlePrefs>(() => (
+    getEpisodeSubtitlePrefs(film.id, voice.id, voice.lastSeasonId, voice.lastEpisodeId)
+  ));
+  const [airPrimaryCues, setAirPrimaryCues] = useState<AirSubtitleCue[]>([]);
+  const [airSecondaryCues, setAirSecondaryCues] = useState<AirSubtitleCue[]>([]);
+  const [airCurrentSec, setAirCurrentSec] = useState(0);
+  const [airDurationSec, setAirDurationSec] = useState(0);
+
+  const needsAirClock = airPrimaryCues.length > 0
+    || airSecondaryCues.length > 0
+    || airUx.skipIntroEnabled;
+
+  useEffect(() => {
+    if (!needsAirClock) {
+      return undefined;
+    }
+
+    const timer = setInterval(() => {
+      setAirCurrentSec(player.currentTime ?? 0);
+      setAirDurationSec(player.duration ?? 0);
+    }, 500);
+
+    return () => clearInterval(timer);
+  }, [needsAirClock, player]);
+
+  const handleUpdateAirSubPrefs = useCallback((patch: Partial<AirEpisodeSubtitlePrefs>) => {
+    const updated = saveEpisodeSubtitlePrefs(
+      film.id,
+      voice.id,
+      voice.lastSeasonId,
+      voice.lastEpisodeId,
+      patch
+    );
+    setAirSubPrefs(updated);
+  }, [film.id, voice.id, voice.lastEpisodeId, voice.lastSeasonId]);
+
+  const handleAirCuesLoaded = useCallback((
+    slot: 'primary' | 'secondary',
+    name: string,
+    path: string,
+    cues: AirSubtitleCue[]
+  ) => {
+    if (slot === 'primary') {
+      setAirPrimaryCues(cues);
+      handleUpdateAirSubPrefs({ primaryName: name, primaryPath: path });
+    } else {
+      setAirSecondaryCues(cues);
+      handleUpdateAirSubPrefs({ secondaryName: name, secondaryPath: path });
+    }
+  }, [handleUpdateAirSubPrefs]);
+
+  const handleClearAirCustomSubs = useCallback(() => {
+    setAirPrimaryCues([]);
+    setAirSecondaryCues([]);
+    handleUpdateAirSubPrefs({
+      primaryName: undefined,
+      primaryPath: undefined,
+      secondaryName: undefined,
+      secondaryPath: undefined,
+      offsetMs: 0,
+      fpsPreset: '1:1',
+    });
+  }, [handleUpdateAirSubPrefs]);
   const controlsTimeout = useRestartableTimeout();
   const { ref: topRowRef, focusKey: topRowFocusKey } = useFocusable();
   const { ref: bottomRowRef, focusKey: bottomRowFocusKey } = useFocusable();
@@ -719,6 +799,11 @@ export function PlayerComponent({
                 ) }
               </>
             ) }
+            <PlayerBottomAction
+              IconComponent={ SubtitlesIcon }
+              action={ () => airSubtitlesOverlayRef.current?.open() }
+              onInteraction={ handleUserInteraction }
+            />
             { !isOffline && (
               <PlayerBottomAction
                 IconComponent={ isFilmBookmarked ? BookmarkCheck : Bookmark }
@@ -964,6 +1049,17 @@ export function PlayerComponent({
       { renderPlayerVideoSelector() }
       { renderSubtitlesSelector() }
       { renderSubtitlesStyleSelector() }
+      <AirSubtitlesOverlay
+        overlayRef={ airSubtitlesOverlayRef }
+        filmTitle={ film.title }
+        season={ voice.lastSeasonId ? Number(voice.lastSeasonId) : undefined }
+        episode={ voice.lastEpisodeId ? Number(voice.lastEpisodeId) : undefined }
+        prefs={ airSubPrefs }
+        onUpdatePrefs={ handleUpdateAirSubPrefs }
+        onCuesLoaded={ handleAirCuesLoaded }
+        onClearCustom={ handleClearAirCustomSubs }
+        onClose={ closeOverlay }
+      />
       { renderCommentsOverlay() }
       { renderBookmarksOverlay() }
       { renderSpeedSelector() }
@@ -984,6 +1080,19 @@ export function PlayerComponent({
         resizeMode={ selectedAspectRatio }
         controls={ false }
         pictureInPicture={ false }
+      />
+      <AirDualSubtitlesLayer
+        currentTimeSec={ airCurrentSec }
+        primaryCues={ airPrimaryCues }
+        secondaryCues={ airSecondaryCues }
+        offsetMs={ airSubPrefs.offsetMs }
+        fpsPreset={ airSubPrefs.fpsPreset }
+        dualEnabled={ airSubGlobal.dualSubtitlesEnabled }
+      />
+      <AirSkipIntroButton
+        currentTimeSec={ airCurrentSec }
+        durationSec={ airDurationSec }
+        onSkip={ (targetSec) => seekToPosition(targetSec) }
       />
       <AirPlayerStatsHud />
       { renderError() }
