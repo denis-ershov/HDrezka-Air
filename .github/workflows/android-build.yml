@@ -2,15 +2,25 @@ name: Android Release Build
 
 on:
   workflow_dispatch:
+  release:
+    types: [published]
   push:
     branches:
       - main
-    tags:
-      - 'v*'
+    paths-ignore:
+      - 'docs/**'
+      - '**/*.md'
+      - '.github/ISSUE_TEMPLATE/**'
+      - '.github/PULL_REQUEST_TEMPLATE.md'
+
+concurrency:
+  group: android-build-${{ github.ref }}
+  cancel-in-progress: true
 
 jobs:
   build-android:
     runs-on: ubuntu-latest
+    timeout-minutes: 35
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -27,10 +37,12 @@ jobs:
           distribution: temurin
           java-version: 17
 
+      - name: Setup Gradle cache
+        uses: gradle/actions/setup-gradle@v4
+
       - name: Verify preinstalled Android SDK
         run: |
           echo "ANDROID_HOME=$ANDROID_HOME"
-          ls -la "$ANDROID_HOME"
           yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses >/dev/null 2>&1 || true
 
       - name: Install dependencies
@@ -39,11 +51,11 @@ jobs:
       - name: Prebuild Android
         run: npx expo prebuild --clean --platform android
 
-      - name: Assemble Release APKs
+      - name: Assemble Release APKs (arm64-v8a & armeabi-v7a)
         working-directory: android
         run: |
           chmod +x gradlew
-          ./gradlew assembleRelease
+          ./gradlew assembleRelease -PreactNativeArchitectures=armeabi-v7a,arm64-v8a
 
       - name: Generate SHA-256 checksums
         working-directory: android/app/build/outputs/apk/release
