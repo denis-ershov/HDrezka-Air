@@ -1,3 +1,5 @@
+import { sha256 } from '@noble/hashes/sha2.js';
+import { bytesToHex } from '@noble/hashes/utils.js';
 import { File, Paths } from 'expo-file-system';
 import { t } from 'i18n/translate';
 import { ApkInstaller } from 'Modules/react-native-apk-installer';
@@ -15,7 +17,8 @@ export class Installer {
 
   static async downloadAndInstallApk(
     url: string,
-    onProgress?: (received: number, total: number) => void
+    onProgress?: (received: number, total: number) => void,
+    expectedSha256?: string
   ): Promise<boolean> {
     if (Platform.OS !== 'android') {
       Alert.alert(t('Error'), t('APK installation is only supported on Android'));
@@ -36,6 +39,15 @@ export class Installer {
       }
 
       const apkPath = await this.downloadApk(url);
+
+      if (expectedSha256) {
+        const apkBytes = await new File(`file://${apkPath}`).bytes();
+        const actualSha256 = bytesToHex(sha256(apkBytes)).toLowerCase();
+        if (actualSha256 !== expectedSha256.trim().toLowerCase()) {
+          this.cleanupApk();
+          throw new Error('SHA-256 checksum mismatch for downloaded APK');
+        }
+      }
 
       if (onProgress) {
         onProgress(100, 100);

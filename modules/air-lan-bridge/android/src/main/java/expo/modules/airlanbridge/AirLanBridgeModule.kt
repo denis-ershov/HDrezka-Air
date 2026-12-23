@@ -41,7 +41,8 @@ class AirLanBridgeModule : Module() {
     }
 
     OnDestroy {
-      server?.stop()
+      server?.shutdown()
+      server = null
     }
   }
 }

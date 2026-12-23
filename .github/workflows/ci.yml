@@ -30,3 +30,6 @@ jobs:
 
       - name: Unit tests
         run: npm test
+
+      - name: Verify Android JS Bundle (Metro)
+        run: npx expo export --platform android --output-dir .expo-bundle-check && rm -rf .expo-bundle-check

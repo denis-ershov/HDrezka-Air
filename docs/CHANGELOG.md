@@ -2,6 +2,26 @@
 
 Все значимые изменения проекта фиксируются в этом файле. Версии синхронизированы с `package.json` и `app.json`.
 
+## [0.2.1] — 2026-12-23 (Стабилизация, безопасность и исправление замечаний аудита)
+
+### Критические исправления сборки и CI/CD
+- Исправлены импорты отсутствующей иконки `lucide-react-native/icons/subtitles` → `lucide-react-native/icons/captions` в [`Player.component.atv.tsx`](file:///e:/DEV/Project/HDrezka%20Air/src/component/Player/Player.component.atv.tsx) и [`AirSettingsSection.tsx`](file:///e:/DEV/Project/HDrezka%20Air/src/air/components/AirSettingsSection.tsx) (подтверждено реальным `npx expo export --platform android`).
+- Добавлен обязательный гейт проверки Android JS Bundle (Metro) в [`.github/workflows/ci.yml`](file:///e:/DEV/Project/HDrezka%20Air/.github/workflows/ci.yml) и полный Quality Gate (`lint`, `typecheck`, `test`, `expo export`) + публикация релиза только по `release` / `workflow_dispatch` в [`.github/workflows/android-build.yml`](file:///e:/DEV/Project/HDrezka%20Air/.github/workflows/android-build.yml).
+- Добавлена автоматическая проверка согласованности `app.json` и `android/app/build.gradle` в [`scripts/tv-build-test.ps1`](file:///e:/DEV/Project/HDrezka%20Air/scripts/tv-build-test.ps1).
+
+### Безопасность и приватность
+- Создан Expo-плагин [`plugins/withReleaseSigning.js`](file:///e:/DEV/Project/HDrezka%20Air/plugins/withReleaseSigning.js) (подключён в [`app.json`](file:///e:/DEV/Project/HDrezka%20Air/app.json)): отключает `android:allowBackup="false"` и подключает `signingConfigs.release` через переменные окружения / GitHub Secrets (`AIR_KEYSTORE_*`).
+- Усилен [`AirLanHttpServer.kt`](file:///e:/DEV/Project/HDrezka%20Air/modules/air-lan-bridge/android/src/main/java/expo/modules/airlanbridge/AirLanHttpServer.kt) и [`AirLanBridgeModule.kt`](file:///e:/DEV/Project/HDrezka%20Air/modules/air-lan-bridge/android/src/main/java/expo/modules/airlanbridge/AirLanBridgeModule.kt): строгая изоляция режимов (`activeMode`), ограниченный пул потоков (`newFixedThreadPool(4)`), раздельные лимиты тела запроса (`64 KB` JSON / `5 MB` субтитры), блокировка сессии после 5 неверных попыток PIN и корректное завершение `shutdown()` в `OnDestroy`.
+- Исправлен режим инкогнито в [`Player.container.tsx`](file:///e:/DEV/Project/HDrezka%20Air/src/component/Player/Player.container.tsx): заблокирована запись локальной истории (`upsertLocalHistoryItem`) и таймкодов (`updateSavedTime`).
+- Убрана фиктивная передача `ux.kidsPin` при переключении профиля в [`AirSettingsSection.tsx`](file:///e:/DEV/Project/HDrezka%20Air/src/air/components/AirSettingsSection.tsx) и честно помечен бета-статус детского профиля.
+- В [`installer.ts`](file:///e:/DEV/Project/HDrezka%20Air/src/util/App/installer.ts) добавлена опциональная проверка контрольной суммы `SHA-256` скачанного APK (`@noble/hashes/sha2.js`) с удалением повреждённого файла при несовпадении.
+
+### Надёжность кэша, субтитров и CDN Failover
+- Исправлена гонка при `AirListCache.clear()` ([`listCache.ts`](file:///e:/DEV/Project/HDrezka%20Air/src/air/cache/listCache.ts)): добавлен счётчик поколений (`generation`), не дающий устаревшим in-flight запросам перезаписывать очищенный кэш.
+- Исправлено отображение пересекающихся субтитров в [`subtitleCueParser.ts`](file:///e:/DEV/Project/HDrezka%20Air/src/air/subtitles/subtitleCueParser.ts): длинные реплики больше не пропадают после 4+ коротких перекрывающихся реплик.
+- Исправлен автоматический CDN Failover в [`Player.container.tsx`](file:///e:/DEV/Project/HDrezka%20Air/src/component/Player/Player.container.tsx): теперь вызывает `reloadStreamsForCDN` для получения свежих URL потока с резервного CDN, сбрасывает счётчик попыток при `onLoad` и отменяет таймер при размонтировании.
+- Добавлены регрессионные тесты в [`test/airStage4And5.test.ts`](file:///e:/DEV/Project/HDrezka%20Air/test/airStage4And5.test.ts).
+
 ## [0.2.0] — 2026-12-23 (Этапы 4 и 5: Субтитры в плеере, Синхронизация/Handoff и UX-функции)
 
 ### Этап 4 — Полная система субтитров в плеере

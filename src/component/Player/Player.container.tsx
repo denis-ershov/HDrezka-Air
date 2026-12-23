@@ -3,6 +3,7 @@ import { useNavigation } from '@react-navigation/native';
 import { airCdnFailover } from 'Air/network/cdnFailover';
 import { usePerformanceSettings } from 'Air/performance/usePerformanceSettings';
 import { buildAdaptiveBufferConfig } from 'Air/player/bufferConfig';
+import { getAirUxSettings } from 'Air/ux/uxSettingsStore';
 import { PlayerVideoSelectorRef } from 'Component/PlayerVideoSelector/PlayerVideoSelector.container';
 import { DropdownItem } from 'Component/ThemedDropdown/ThemedDropdown.type';
 import { ThemedOverlayRef } from 'Component/ThemedOverlay/ThemedOverlay.type';
@@ -186,6 +187,7 @@ export function PlayerContainer({
   // the quality whose failure has already been acted on - see handlePlaybackError
   const handledErrorQuality = useRef<string | null>(null);
   const cdnRetryAttemptRef = useRef<number>(0);
+  const cdnRetryTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   const firestoreSavedTimeRef = useRef(false);
   const firestoreDb = useMemo(() => (
@@ -219,10 +221,17 @@ export function PlayerContainer({
   // start here, episode/voice change in changePlayerVideo (props are stable for
   // the lifetime of a player session, and the upsert dedupes by film id)
   useEffect(() => {
-    if (isLocalLibrary && !isOffline) {
+    if (isLocalLibrary && !isOffline && !getAirUxSettings().incognitoMode) {
       upsertLocalHistoryItem(film, voice);
     }
   }, [film, voice, isOffline, isLocalLibrary]);
+
+  useEffect(() => () => {
+    if (cdnRetryTimerRef.current) {
+      clearTimeout(cdnRetryTimerRef.current);
+      cdnRetryTimerRef.current = null;
+    }
+  }, []);
 
   const initFirestoreSavedTime = useCallback(async (p: VideoPlayer, savedTime: SavedTime | null) => {
     if (firestoreSavedTimeRef.current || !firestoreDb || !profile) {
@@ -377,6 +386,10 @@ export function PlayerContainer({
     // is given up is remembering that someone stopped in the first second, which
     // is what starting from the beginning does anyway.
     if (currentTime < MIN_SAVED_TIME) {
+      return;
+    }
+
+    if (getAirUxSettings().incognitoMode) {
       return;
     }
 
@@ -733,6 +746,35 @@ export function PlayerContainer({
    * Every failure steps one quality down until the lowest one is reached, and
    * only then the error is shown. Downloaded files have nothing to fall back to.
    */
+  const reloadStreamsForCDN = async (revertCDN: () => void) => {
+    try {
+      setIsLoading(true);
+
+      const { lastSeasonId = '', lastEpisodeId = '' } = selectedVoice;
+
+      const newVideo = film.hasSeasons
+        ? await currentService.getFilmStreamsByEpisodeId(film, selectedVoice, lastSeasonId, lastEpisodeId)
+        : await currentService.getFilmStreamsByVoice(film, selectedVoice);
+
+      if (!newVideo.streams.length) {
+        throw new Error(t('Failed to load the video'));
+      }
+
+      updateTime();
+      setSelectedVideo(newVideo);
+      setSelectedSubtitle(
+        newVideo.subtitles?.find(({ languageCode }) => languageCode === selectedSubtitle?.languageCode)
+      );
+      updatePlayerStream(newVideo, selectedQuality, selectedVoice);
+    } catch (error) {
+      NotificationStore.displayError(error as Error);
+
+      revertCDN();
+    } finally {
+      setIsLoading(false);
+    }
+  };
+
   const handlePlaybackError = (error?: VideoRuntimeError) => {
     // A failed call and the error status it leaves behind are one failure
     // arriving twice, and stepping down twice for it would skip over a quality
@@ -747,8 +789,8 @@ export function PlayerContainer({
     // the message is for the log only, the user gets a plain text instead
     console.error('Player error:', error?.message);
 
-    // HDrezka Air (Этап 3): сначала пробуем переключиться на альтернативный CDN с backoff,
-    // и только если CDN исчерпаны — понижаем качество потока.
+    // HDrezka Air (Этап 3): сначала пробуем переключиться на альтернативный CDN с backoff
+    // и перезапрашиваем актуальные URL потока через reloadStreamsForCDN.
     if (!isOffline && cdnOptions.length > 1) {
       const decision = airCdnFailover.planRecovery(
         selectedCDN,
@@ -757,13 +799,22 @@ export function PlayerContainer({
       );
 
       if (decision.shouldRetry && decision.nextCdnUrl && decision.nextCdnUrl !== selectedCDN) {
+        const previousCdn = selectedCDN;
         cdnRetryAttemptRef.current = decision.attempt;
         handledErrorQuality.current = null;
         NotificationStore.displayMessage('Ошибка CDN, переключение на резервный сервер...');
         updateCDN(decision.nextCdnUrl);
         setSelectedCDN(decision.nextCdnUrl);
-        setTimeout(() => {
-          updatePlayerStream(selectedVideo, selectedQuality, selectedVoice);
+
+        if (cdnRetryTimerRef.current) {
+          clearTimeout(cdnRetryTimerRef.current);
+        }
+        cdnRetryTimerRef.current = setTimeout(() => {
+          cdnRetryTimerRef.current = null;
+          reloadStreamsForCDN(() => {
+            updateCDN(previousCdn);
+            setSelectedCDN(previousCdn);
+          });
         }, decision.delayMs);
 
         return;
@@ -830,6 +881,11 @@ export function PlayerContainer({
     setPlaybackFailed(false);
     // a source that loads clears the failure the previous one was held against
     handledErrorQuality.current = null;
+    cdnRetryAttemptRef.current = 0;
+    if (cdnRetryTimerRef.current) {
+      clearTimeout(cdnRetryTimerRef.current);
+      cdnRetryTimerRef.current = null;
+    }
     updateVideoSize(width, height);
     applySubtitle(selectedSubtitle);
   });
@@ -983,36 +1039,6 @@ export function PlayerContainer({
    * answer takes the config back with it, rather than leaving the player on a setting
    * nothing plays with.
    */
-  const reloadStreamsForCDN = async (revertCDN: () => void) => {
-    try {
-      setIsLoading(true);
-
-      const { lastSeasonId = '', lastEpisodeId = '' } = selectedVoice;
-
-      const newVideo = film.hasSeasons
-        ? await currentService.getFilmStreamsByEpisodeId(film, selectedVoice, lastSeasonId, lastEpisodeId)
-        : await currentService.getFilmStreamsByVoice(film, selectedVoice);
-
-      if (!newVideo.streams.length) {
-        throw new Error(t('Failed to load the video'));
-      }
-
-      updateTime();
-      setSelectedVideo(newVideo);
-      // the same subtitle carried over to the track of the reloaded video
-      setSelectedSubtitle(
-        newVideo.subtitles?.find(({ languageCode }) => languageCode === selectedSubtitle?.languageCode)
-      );
-      updatePlayerStream(newVideo, selectedQuality, selectedVoice);
-    } catch (error) {
-      NotificationStore.displayError(error as Error);
-
-      revertCDN();
-    } finally {
-      setIsLoading(false);
-    }
-  };
-
   // the selector stays up: with the automatic mode off, the CDN to use is the next
   // thing to pick in it
   const handleAutomaticCDNChange = (value: boolean) => {

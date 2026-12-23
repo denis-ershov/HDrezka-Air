@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 
+import { AirListCache } from '../src/air/cache/listCache';
 import {
   findActiveSubtitleText,
   parseAssOrSsaCues,
@@ -112,4 +113,35 @@ test('UX helpers: kids filter, spoiler shield, skip intro, and focus memory', ()
   assert.equal(getRememberedFocusKey('home'), 'card-42');
   clearRememberedFocusKey('home');
   assert.equal(getRememberedFocusKey('home'), undefined);
+});
+
+test('overlapping subtitles: long cue stays visible after 4+ short overlapping cues', () => {
+  const cues = [
+    { startSec: 0, endSec: 10, text: 'Длинная вывеска' },
+    { startSec: 1, endSec: 2, text: 'Короткая 1' },
+    { startSec: 2, endSec: 3, text: 'Короткая 2' },
+    { startSec: 3, endSec: 4, text: 'Короткая 3' },
+    { startSec: 4, endSec: 5, text: 'Короткая 4' },
+  ];
+
+  assert.equal(findActiveSubtitleText(cues, 6.0, 0, '1:1'), 'Длинная вывеска');
+  assert.equal(findActiveSubtitleText(cues, 2.5, 0, '1:1'), 'Длинная вывеска\nКороткая 2');
+});
+
+test('AirListCache.clear() invalidates stale in-flight requests (old -> new -> new)', async () => {
+  const cache = new AirListCache(10);
+  let resolveOld!: (v: string) => void;
+  const oldPromise = new Promise<string>((resolve) => {
+    resolveOld = resolve;
+  });
+
+  const req1 = cache.getOrFetch('page1', 60_000, () => oldPromise);
+  cache.clear();
+  const req2 = cache.getOrFetch('page1', 60_000, async () => 'new');
+
+  assert.equal(await req2, 'new');
+  resolveOld('old');
+  assert.equal(await req1, 'old');
+  // Старый запрос не должен перезаписать свежий кэш
+  assert.equal(cache.get<string>('page1'), 'new');
 });

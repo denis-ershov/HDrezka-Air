@@ -35,6 +35,7 @@ import { useThemedStyles } from 'Hooks/useThemedStyles';
 import { t } from 'i18n/translate';
 import Bookmark from 'lucide-react-native/icons/bookmark';
 import BookmarkCheck from 'lucide-react-native/icons/bookmark-check';
+import SubtitlesIcon from 'lucide-react-native/icons/captions';
 import ClosedCaption from 'lucide-react-native/icons/closed-caption';
 import Gauge from 'lucide-react-native/icons/gauge';
 import ListVideo from 'lucide-react-native/icons/list-video';
@@ -46,7 +47,6 @@ import Server from 'lucide-react-native/icons/server';
 import Settings2 from 'lucide-react-native/icons/settings-2';
 import SkipBack from 'lucide-react-native/icons/skip-back';
 import SkipForward from 'lucide-react-native/icons/skip-forward';
-import SubtitlesIcon from 'lucide-react-native/icons/subtitles';
 import Type from 'lucide-react-native/icons/type';
 import Undo2 from 'lucide-react-native/icons/undo-2';
 import {

@@ -74,7 +74,18 @@ if (-not $SkipBuild) {
   Write-Host "=== Android SDK: $sdk ==="
   Write-Host "=== JAVA_HOME:   $java ==="
 
-  if ($Prebuild -or -not (Test-Path (Join-Path $ProjectRoot "android\gradlew.bat"))) {
+  $appVer = (Get-Content (Join-Path $ProjectRoot "app.json") -Raw | ConvertFrom-Json).version
+  $gradleFile = Join-Path $ProjectRoot "android\app\build.gradle"
+  $needsPrebuild = $Prebuild -or -not (Test-Path (Join-Path $ProjectRoot "android\gradlew.bat"))
+  if (-not $needsPrebuild -and (Test-Path $gradleFile)) {
+    $gradleText = Get-Content $gradleFile -Raw
+    if ($gradleText -notmatch "versionName\s+[`"']$([regex]::Escape($appVer))[`"']") {
+      Write-Host "=== Native versionName out of sync with app.json ($appVer), running prebuild ==="
+      $needsPrebuild = $true
+    }
+  }
+
+  if ($needsPrebuild) {
     Write-Host "=== Running expo prebuild (android) ==="
     npx expo prebuild --platform android --non-interactive
     if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }

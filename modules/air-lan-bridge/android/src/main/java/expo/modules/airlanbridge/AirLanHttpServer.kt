@@ -44,21 +44,27 @@ class AirLanHttpServer(
   private val onHandoffReceived: (url: String, positionSec: Double) -> Unit
 ) {
   companion object {
-    private const val MAX_BODY_BYTES = 10 * 1024 * 1024 // 10 MB
+    private const val MAX_JSON_BYTES = 64 * 1024 // 64 KB для JSON-запросов (login/handoff)
+    private const val MAX_SUBTITLE_BYTES = 5 * 1024 * 1024 // 5 MB для субтитров/ZIP
+    private const val MAX_AUTH_FAILURES = 5
     private const val AUTO_STOP_MINUTES = 5L
     private val ALLOWED_EXTS = setOf(".srt", ".vtt", ".ass", ".ssa", ".ttml", ".zip")
   }
 
   private val random = SecureRandom()
-  private val executor = Executors.newCachedThreadPool()
+  private val executor = Executors.newFixedThreadPool(4)
   private val scheduler = Executors.newSingleThreadScheduledExecutor()
 
   @Volatile
   private var serverSocket: ServerSocket? = null
   @Volatile
+  private var activeMode: String = ""
+  @Volatile
   private var activeToken: String = ""
   @Volatile
   private var activePin: String = ""
+  @Volatile
+  private var failedAuthAttempts: Int = 0
   private var autoStopFuture: ScheduledFuture<*>? = null
 
   @Synchronized
@@ -73,8 +79,10 @@ class AirLanHttpServer(
     val pin = "%06d".format(random.nextInt(1_000_000))
 
     serverSocket = socket
+    activeMode = mode
     activeToken = token
     activePin = pin
+    failedAuthAttempts = 0
 
     autoStopFuture = scheduler.schedule({ stop() }, AUTO_STOP_MINUTES, TimeUnit.MINUTES)
 
@@ -106,13 +114,21 @@ class AirLanHttpServer(
   fun stop() {
     autoStopFuture?.cancel(false)
     autoStopFuture = null
+    activeMode = ""
     activeToken = ""
     activePin = ""
+    failedAuthAttempts = 0
     try {
       serverSocket?.close()
     } catch (_: Exception) {
     }
     serverSocket = null
+  }
+
+  fun shutdown() {
+    stop()
+    executor.shutdownNow()
+    scheduler.shutdownNow()
   }
 
   private fun handleClient(socket: Socket, defaultMode: String) {
@@ -146,8 +162,22 @@ class AirLanHttpServer(
       }
 
       if (method == "POST") {
+        val requiredMode = when (path) {
+          "/api/login" -> "login"
+          "/api/subtitles" -> "subtitles"
+          "/api/handoff" -> "handoff"
+          else -> null
+        }
+
+        // Строгая изоляция режимов: сервер принимает только тот endpoint, который открыт на ТВ.
+        if (requiredMode == null || requiredMode != activeMode) {
+          sendResponse(s, 403, "application/json", """{"ok":false,"error":"Endpoint disabled for active session mode"}""")
+          return
+        }
+
+        val maxLimit = if (path == "/api/subtitles") MAX_SUBTITLE_BYTES else MAX_JSON_BYTES
         val contentLength = headers["content-length"]?.toIntOrNull() ?: 0
-        if (contentLength <= 0 || contentLength > MAX_BODY_BYTES) {
+        if (contentLength <= 0 || contentLength > maxLimit) {
           sendResponse(s, 413, "application/json", """{"ok":false,"error":"Payload too large or empty"}""")
           return
         }
@@ -157,6 +187,10 @@ class AirLanHttpServer(
         val authHeaderPin = headers["x-air-pin"] ?: query["pin"] ?: ""
 
         if (!isAuthorized(authHeaderToken, authHeaderPin)) {
+          failedAuthAttempts += 1
+          if (failedAuthAttempts >= MAX_AUTH_FAILURES) {
+            scheduler.schedule({ stop() }, 100, TimeUnit.MILLISECONDS)
+          }
           sendResponse(s, 403, "application/json", """{"ok":false,"error":"Invalid token or PIN"}""")
           return
         }

@@ -162,8 +162,10 @@ export function findActiveSubtitleText(
     return null;
   }
 
+  // Сканируем назад от `candidate`, чтобы не потерять длинные перекрывающиеся реплики
+  // (например, вывески/ASS-субтитры, поверх которых прошло 4+ коротких реплик).
   const activeTexts: string[] = [];
-  for (let i = Math.max(0, candidate - 3); i <= Math.min(cues.length - 1, candidate + 1); i += 1) {
+  for (let i = 0; i <= candidate; i += 1) {
     const cue = cues[i];
     if (adjustedTime >= cue.startSec && adjustedTime <= cue.endSec) {
       activeTexts.push(cue.text);

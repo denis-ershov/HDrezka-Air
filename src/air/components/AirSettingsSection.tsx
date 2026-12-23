@@ -21,12 +21,12 @@ import { SettingSelect } from 'Component/SettingSelect';
 import { SettingSwitch } from 'Component/SettingSwitch';
 import { ThemedOverlayRef } from 'Component/ThemedOverlay/ThemedOverlay.type';
 import Activity from 'lucide-react-native/icons/activity';
+import Subtitles from 'lucide-react-native/icons/captions';
 import EyeOff from 'lucide-react-native/icons/eye-off';
 import FastForward from 'lucide-react-native/icons/fast-forward';
 import Gauge from 'lucide-react-native/icons/gauge';
 import ShieldCheck from 'lucide-react-native/icons/shield-check';
 import Smartphone from 'lucide-react-native/icons/smartphone';
-import Subtitles from 'lucide-react-native/icons/subtitles';
 import UserCheck from 'lucide-react-native/icons/user-check';
 import Venues from 'lucide-react-native/icons/venetian-mask';
 import { AirLanHandoffPayload } from 'Modules/air-lan-bridge';
@@ -60,16 +60,16 @@ export function AirSettingsSection() {
   const handoffOverlayRef = useRef<ThemedOverlayRef>(null);
 
   const profileSelectOptions = ux.profiles.map((p) => ({
-    label: p.isKids ? `${p.name} (детский фильтр)` : p.name,
+    label: p.isKids ? `${p.name} (бета — без PIN-блокировки)` : p.name,
     value: p.id,
   }));
 
   const handleProfileChange = useCallback((profileId: string) => {
-    const ok = selectAirLocalProfile(profileId, ux.kidsPin);
+    const ok = selectAirLocalProfile(profileId);
     if (!ok) {
-      NotificationStore.displayMessage('Не удалось сменить профиль (проверьте PIN).');
+      NotificationStore.displayMessage('Для выхода из детского профиля требуется PIN.');
     }
-  }, [ux.kidsPin]);
+  }, []);
 
   const handleHandoffReceived = useCallback(({ url, positionSec }: AirLanHandoffPayload) => {
     if (!url) {
@@ -92,7 +92,11 @@ export function AirSettingsSection() {
       />
       <SettingSelect
         title="Локальный профиль"
-        subtitle={ ux.kidsMode ? 'Включён детский фильтр (18+/ужасы скрыты).' : 'Стандартный профиль просмотра.' }
+        subtitle={
+          ux.kidsMode
+            ? 'Активен профиль «Детский» (бета, без родительской блокировки).'
+            : 'Стандартный профиль просмотра.'
+        }
         IconComponent={ UserCheck }
         value={ ux.activeProfileId }
         options={ profileSelectOptions }
