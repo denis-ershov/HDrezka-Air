@@ -16,6 +16,7 @@
     "build": "npm run lint:check && npm run typecheck && npx expo prebuild --clean --platform android && cd android && gradlew assembleRelease",
     "build:mac": "npm run lint:check && npm run typecheck && npx expo prebuild --clean --platform android && cd android && ./gradlew assembleRelease",
     "adb:install:dev": "adb install android/app/build/outputs/apk/release/app-release.apk",
+    "build:local": "powershell -ExecutionPolicy Bypass -File scripts/tv-build-test.ps1 -BuildOnly",
     "tv:deploy": "powershell -ExecutionPolicy Bypass -File scripts/tv-build-test.ps1",
     "postinstall": "patch-package"
   },

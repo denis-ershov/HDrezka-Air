@@ -2,6 +2,7 @@
   [string]$DeviceIp = "192.168.8.147:5555",
   [switch]$Prebuild,
   [switch]$SkipBuild,
+  [switch]$BuildOnly,
   [switch]$Screenshot
 )
 
@@ -65,6 +66,9 @@ if (-not $SkipBuild) {
   $env:ANDROID_HOME = $sdk
   $env:ANDROID_SDK_ROOT = $sdk
   $env:JAVA_HOME = $java
+  if (-not $env:GRADLE_USER_HOME -and (Test-Path "E:\Android")) {
+    $env:GRADLE_USER_HOME = "E:\Android\.gradle"
+  }
   $env:PATH = "$java\bin;$sdk\platform-tools;$env:PATH"
 
   Write-Host "=== Android SDK: $sdk ==="
@@ -80,11 +84,28 @@ if (-not $SkipBuild) {
   Push-Location (Join-Path $ProjectRoot "android")
   try {
     $env:GRADLE_OPTS = "-Xmx4096m -XX:MaxMetaspaceSize=1024m"
-    .\gradlew.bat assembleRelease --max-workers=2
+    .\gradlew.bat assembleRelease "-PreactNativeArchitectures=armeabi-v7a,arm64-v8a" --max-workers=2
     if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
   } finally {
     Pop-Location
   }
+
+  $outDir = Join-Path $ProjectRoot "dist"
+  New-Item -ItemType Directory -Force -Path $outDir | Out-Null
+  $ver = (Get-Content (Join-Path $ProjectRoot "app.json") -Raw | ConvertFrom-Json).version
+  foreach ($abi in @("arm64-v8a", "armeabi-v7a")) {
+    $built = Join-Path $ProjectRoot "android\app\build\outputs\apk\release\app-$abi-release.apk"
+    if (Test-Path $built) {
+      $dst = Join-Path $outDir "hdrezka-air-$ver-$abi.apk"
+      Copy-Item $built $dst -Force
+      Write-Host "=== Exported APK: $dst ($([math]::Round((Get-Item $dst).Length / 1MB, 2)) MB) ==="
+    }
+  }
+}
+
+if ($BuildOnly) {
+  Write-Host "=== BuildOnly complete ==="
+  exit 0
 }
 
 if (-not $adb) {

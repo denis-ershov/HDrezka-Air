@@ -16,7 +16,7 @@
 - В [`AirLanHttpServer.kt`](file:///e:/DEV/Project/HDrezka%20Air/modules/air-lan-bridge/android/src/main/java/expo/modules/airlanbridge/AirLanHttpServer.kt) и [`AirLanBridgeModule.kt`](file:///e:/DEV/Project/HDrezka%20Air/modules/air-lan-bridge/android/src/main/java/expo/modules/airlanbridge/AirLanBridgeModule.kt) добавлена одноразовая передача логина и пароля в рамках домашней Wi-Fi сети (токен и PIN сгорают сразу после первого `/api/login`, пароль не логируется и не сохраняется на диск).
 
 ### Локальная среда сборки и тестирования
-- Добавлен скрипт [`scripts/tv-build-test.ps1`](file:///e:/DEV/Project/HDrezka%20Air/scripts/tv-build-test.ps1) для локальной сборки Android Release APK, автоустановки на ТВ по ADB (с автоопределением ABI), проверки RAM и снятия скриншотов.
+- Добавлен скрипт [`scripts/tv-build-test.ps1`](file:///e:/DEV/Project/HDrezka%20Air/scripts/tv-build-test.ps1) и npm-команды `npm run build:local` (`-BuildOnly`, экспорт APK в `dist/`) и `npm run tv:deploy` для локальной сборки Android Release APK (с поддержкой `E:\Android` и `GRADLE_USER_HOME`), автоустановки на ТВ по ADB (с автоопределением ABI), проверки RAM и снятия скриншотов.
 
 ## [0.1.0] — 2026-12-23 (Стартовый релиз HDrezka Air)
 
