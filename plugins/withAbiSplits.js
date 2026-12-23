@@ -21,11 +21,11 @@
 const { withAppBuildGradle } = require('@expo/config-plugins');
 
 const GENERATED_MARKER = '// @generated withAbiSplits';
-const DEFAULT_ABIS = ['armeabi-v7a', 'arm64-v8a', 'x86', 'x86_64'];
+const DEFAULT_ABIS = ['armeabi-v7a', 'arm64-v8a'];
 
 const withAbiSplits = (
   config,
-  { abis = DEFAULT_ABIS, universalApk = true } = {}
+  { abis = DEFAULT_ABIS, universalApk = false } = {}
 ) => withAppBuildGradle(config, (modConfig) => {
   if (modConfig.modResults.language !== 'groovy') {
     throw new Error(
