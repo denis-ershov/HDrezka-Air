@@ -64,7 +64,10 @@ Prebuilt APK packages are available on the [Releases](https://github.com/denis-e
 - **`armeabi-v7a`** — for 32-bit smart TVs and older Android TV boxes.
 - **`universal`** — works on both architectures if you are unsure which one your device uses.
 
-## License
+## License & Credits
 
-Licensed under the **MIT License** (see [LICENSE](LICENSE)).  
-Based on a fork of [Lumen](https://github.com/falcofemoralis/lumen).
+Licensed under the **MIT License** (see [LICENSE](LICENSE)).
+
+- Base fork: [Lumen](https://github.com/falcofemoralis/lumen) (MIT License).
+- Caching & poster optimization ideas: [HDREZKA for Windows](https://github.com/eddinwork/HDREZKA) / [HDrezka for macOS](https://github.com/voidboost/hdrezka-swiftui) (MIT License).
+- Media3 external subtitle & SAF patterns: [Just Player](https://github.com/moneytoo/Player) (The Unlicense).

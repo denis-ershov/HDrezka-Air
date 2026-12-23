@@ -64,7 +64,10 @@
 - **`armeabi-v7a`** — для 32-битных телевизоров и приставок (включая часть моделей Яндекс ТВ).
 - **`universal`** — универсальный пакет для устройств обеих архитектур, если вы не уверены в типе процессора.
 
-## Лицензия
+## Лицензия и благодарности
 
-Проект распространяется под лицензией **MIT** (см. [LICENSE](LICENSE)).  
-Основан на форке [Lumen](https://github.com/falcofemoralis/lumen).
+Проект распространяется под лицензией **MIT** (см. [LICENSE](LICENSE)).
+
+- Базовый форк: [Lumen](https://github.com/falcofemoralis/lumen) (MIT License).
+- Идеи кэширования и оптимизации постеров: [HDREZKA for Windows](https://github.com/eddinwork/HDREZKA) / [HDrezka for macOS](https://github.com/voidboost/hdrezka-swiftui) (MIT License).
+- Паттерны работы Media3 с внешними субтитрами и SAF: [Just Player](https://github.com/moneytoo/Player) (The Unlicense).
