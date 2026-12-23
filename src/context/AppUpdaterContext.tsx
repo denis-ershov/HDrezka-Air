@@ -1,0 +1,115 @@
+import { fetchLatestAirRelease } from 'Air/updater/githubReleaseAdapter';
+import * as Application from 'expo-application';
+import {
+  createContext,
+  ReactNode,
+  use,
+  useCallback,
+  useMemo,
+  useState,
+} from 'react';
+import { UpdateInterface } from 'Type/Update.interface';
+import { noopFn } from 'Util/Function';
+import { versionStringToNumber } from 'Util/Misc';
+import { storage } from 'Util/Storage';
+
+import { useConfigContext } from './ConfigContext';
+
+const UPDATE_STORAGE_KEY = 'app_update';
+
+interface AppUpdaterContextInterface {
+  update: UpdateInterface | null;
+  isUpdateRejected: boolean;
+  setUpdate: (update: UpdateInterface | null) => void;
+  checkVersion: () => Promise<void>;
+  resetUpdate: () => void;
+}
+
+const AppUpdaterContext = createContext<AppUpdaterContextInterface>({
+  update: null,
+  isUpdateRejected: false,
+  setUpdate: noopFn,
+  checkVersion: async () => {},
+  resetUpdate: noopFn,
+});
+
+export const AppUpdaterProvider = ({ children }: { children: ReactNode }) => {
+  const { isConfigured } = useConfigContext();
+  const [update, setUpdate] = useState<UpdateInterface | null>(null);
+  const [isUpdateRejected, setIsUpdateRejected] = useState(false);
+
+  const getCachedUpdate = useCallback(async () => {
+    const cachedData = storage.getMiscStorage().loadString(UPDATE_STORAGE_KEY);
+
+    if (cachedData) {
+      const { data, ttl } = JSON.parse(cachedData) as { data: UpdateInterface; ttl: number };
+
+      if (Date.now() < ttl) {
+        return data;
+      }
+    }
+
+    const data = await fetchLatestAirRelease();
+
+    if (!data) {
+      return null;
+    }
+
+    storage.getMiscStorage().saveString(UPDATE_STORAGE_KEY, JSON.stringify({
+      data,
+      ttl: Date.now() + 1000 * 60 * 60, // 1 hour
+    }));
+
+    return data;
+  }, []);
+
+  const checkVersion = useCallback(async () => {
+    if (!isConfigured) {
+      return;
+    }
+
+    try{
+      const data = await getCachedUpdate();
+
+      if (!data) {
+        return;
+      }
+
+      const currentVersion = versionStringToNumber(Application.nativeApplicationVersion || '0.0.0');
+      const newVersion = versionStringToNumber(data?.versionName || '0.0.0');
+
+      if (newVersion > currentVersion) {
+        setUpdate(data);
+      }
+    // eslint-disable-next-line @typescript-eslint/no-unused-vars
+    } catch (error) {
+    }
+  }, [isConfigured, getCachedUpdate]);
+
+  const resetUpdate = useCallback(() => {
+    setUpdate(null);
+    setIsUpdateRejected(false);
+  }, []);
+
+  const value = useMemo(() => ({
+    update,
+    isUpdateRejected,
+    setUpdate,
+    checkVersion,
+    resetUpdate,
+  }), [
+    update,
+    isUpdateRejected,
+    setUpdate,
+    checkVersion,
+    resetUpdate,
+  ]);
+
+  return (
+    <AppUpdaterContext.Provider value={ value }>
+      { children }
+    </AppUpdaterContext.Provider>
+  );
+};
+
+export const useAppUpdaterContext = () => use(AppUpdaterContext);

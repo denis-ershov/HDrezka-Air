@@ -1,0 +1,122 @@
+{
+  "name": "HDrezka Air",
+  "slug": "hdrezka-air",
+  "scheme": "hdrezka-air",
+  "version": "0.1.0",
+  "userInterfaceStyle": "automatic",
+  "icon": "./assets/images/app-icon-all.png",
+  "assetBundlePatterns": [
+    "**/*"
+  ],
+  "android": {
+    "icon": "./assets/images/app-icon-all.png",
+    "backgroundColor": "#000000",
+    "package": "com.hdrezkaair.app",
+    "adaptiveIcon": {
+      "foregroundImage": "./assets/images/app-icon-android-adaptive-foreground.png",
+      "backgroundImage": "./assets/images/app-icon-android-adaptive-background.png"
+    },
+    "versionCode": 1,
+    "permissions": [],
+    "intentFilters": [
+      {
+        "action": "VIEW",
+        "autoVerify": true,
+        "data": [
+          {
+            "scheme": "https",
+            "host": "rezka.ag"
+          },
+          {
+            "scheme": "https",
+            "host": "rezka-ua.net"
+          },
+          {
+            "scheme": "http",
+            "host": "hdrezka.tv"
+          },
+          {
+            "scheme": "https",
+            "host": "hdrzk.org"
+          },
+          {
+            "scheme": "https",
+            "host": "hdrezka.ag"
+          }
+        ],
+        "category": [
+          "BROWSABLE",
+          "DEFAULT"
+        ]
+      }
+    ]
+  },
+  "plugins": [
+    "./plugins/withAbiSplits.js",
+    "./plugins/withTrimmedNativeLibs.js",
+    "./plugins/withReactNativeKeyevent.js",
+    "./plugins/withTvSearchable.js",
+    [
+      "@react-native-tvos/config-tv",
+      {
+        "isTV": true,
+        "androidTVBanner": "./assets/tv_icons/ic_banner.png"
+      }
+    ],
+    "expo-localization",
+    [
+      "expo-splash-screen",
+      {
+        "image": "./assets/images/app-icon-all.png",
+        "imageWidth": 100,
+        "backgroundColor": "#000000"
+      }
+    ],
+    [
+      "react-native-edge-to-edge",
+      {
+        "android": {
+          "parentTheme": "Light",
+          "enforceNavigationBarContrast": false
+        }
+      }
+    ],
+    [
+      "expo-build-properties",
+      {
+        "android": {
+          "usesCleartextTraffic": true,
+          "enableMinifyInReleaseBuilds": true,
+          "enableShrinkResourcesInReleaseBuilds": true,
+          "usePrecompiledHeaders": true,
+          "useLegacyPackaging": true
+        }
+      }
+    ],
+    [
+      "expo-screen-orientation",
+      {
+        "initialOrientation": "DEFAULT"
+      }
+    ],
+    "expo-speech-recognition",
+    "expo-image",
+    "expo-status-bar",
+    "./plugins/withVideoPlaybackService.js",
+    [
+      "react-native-video",
+      {
+        "enableAndroidPictureInPicture": true,
+        "enableBackgroundAudio": true,
+        "androidExtensions": {
+          "useExoplayerDash": true,
+          "useExoplayerHls": true
+        }
+      }
+    ]
+  ],
+  "experiments": {
+    "tsconfigPaths": true,
+    "reactCompiler": true
+  }
+}

@@ -1,0 +1,67 @@
+{
+  "extends": "expo/tsconfig.base",
+  "compilerOptions": {
+    "ignoreDeprecations": "6.0",
+    "allowJs": false,
+    "allowSyntheticDefaultImports": true,
+    "experimentalDecorators": true,
+    "jsx": "react-native",
+    "customConditions": [
+      "react-native"
+    ],
+    "module": "esnext",
+    "moduleResolution": "bundler",
+    "strict": true,
+    "noImplicitAny": true,
+    "noImplicitReturns": true,
+    "noImplicitThis": true,
+    "sourceMap": true,
+    "target": "esnext",
+    "lib": [
+      "esnext",
+      "dom"
+    ],
+    "skipLibCheck": true,
+    "resolveJsonModule": true,
+    "baseUrl": ".",
+    "paths": {
+      "@assets/*": ["./assets/*"],
+      "i18n/*": ["./src/i18n/*"],
+      "Api/*": ["./src/api/*"],
+      "Component/*": ["./src/component/*"],
+      "Context/*": ["./src/context/*"],
+      "Hooks/*": ["./src/hooks/*"],
+      "Navigation/*": ["./src/navigation/*"],
+      "Screen/*": ["./src/screen/*"],
+      "Service/*": ["./src/service/*"],
+      "Store/*": ["./src/store/*"],
+      "Theme/*": ["./src/theme/*"],
+      "Type/*": ["./src/type/*"],
+      "Util/*": ["./src/util/*"],
+      "Modules/*": ["./modules/*"],
+      "Air/*": ["./src/air/*"],
+      "@react-native-firebase/firestore": ["./src/air/shims/firebaseFirestore.ts"],
+      "@kesha-antonov/react-native-background-downloader": ["./src/air/shims/backgroundDownloader.ts"]
+    },
+    "typeRoots": [
+      "./node_modules/@types",
+      "./types"
+    ]
+  },
+  "ts-node": {
+    "compilerOptions": {
+      "module": "commonjs"
+    }
+  },
+  "include": [
+    "**/*.ts",
+    "**/*.tsx"
+  ],
+  "exclude": [
+    "node_modules",
+    "test/**/*",
+    "references/**/*",
+    "apks/**/*",
+    "extensions/**/*"
+  ]
+}

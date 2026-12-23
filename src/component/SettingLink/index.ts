@@ -1,0 +1,1 @@
+export { default as SettingLink } from './SettingLink.component';
