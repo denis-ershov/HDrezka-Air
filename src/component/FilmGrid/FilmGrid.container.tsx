@@ -1,5 +1,9 @@
 import { useNavigation } from '@react-navigation/native';
+import { isKidsCardAllowed } from 'Air/ux/uxHelpers';
+import { useAirUxSettings } from 'Air/ux/uxSettingsStore';
+import { ThemedText } from 'Component/ThemedText';
 import { useConfigContext, useHiddenCountries } from 'Context/ConfigContext';
+import { t } from 'i18n/translate';
 import { useCallback, useMemo, useRef, useState } from 'react';
 import { FilmCardInterface } from 'Type/FilmCard.interface';
 import { FilmType } from 'Type/FilmType.type';
@@ -43,6 +47,7 @@ export function FilmGridContainer({
   const navigation = useNavigation();
   const { isTV, numberOfColumnsMobile, numberOfColumnsTV } = useConfigContext();
   const hiddenCountries = useHiddenCountries();
+  const { kidsMode } = useAirUxSettings();
   const [isRefreshing, setIsRefreshing] = useState(false);
   const [isLoadingNext, setIsLoadingNext] = useState(false);
   const updatingStateRef = useRef(false);
@@ -57,13 +62,17 @@ export function FilmGridContainer({
       return;
     }
 
+    if (kidsMode && !isKidsCardAllowed(film)) {
+      return;
+    }
+
     openFilm(film, navigation);
-  }, [navigation, hiddenCountries]);
+  }, [navigation, hiddenCountries, kidsMode]);
 
   // Flatten the films -- grouped or not -- into the mixed header/film list
   // FlashList wants for section lists, plus the positions of the headers
   // within it.
-  const { data, stickyHeaderIndices, hasFilms } = useMemo(() => {
+  const { data, stickyHeaderIndices, hasFilms, filteredEmpty } = useMemo(() => {
     const items: FilmGridItem[] = [];
     const headerIndices: number[] = [];
 
@@ -71,8 +80,17 @@ export function FilmGridContainer({
       return { data: items, stickyHeaderIndices: headerIndices, hasFilms: false };
     }
 
-    const source: FilmGridSection[] = sections ?? [{ header: '', films: films ?? [] }];
+    const rawSource: FilmGridSection[] = sections ?? [{ header: '', films: films ?? [] }];
+    const source: FilmGridSection[] = kidsMode
+      ? rawSource.map((sec) => ({
+        ...sec,
+        films: sec.films.filter(isKidsCardAllowed),
+      })).filter((sec) => sec.films.length > 0)
+      : rawSource;
     const isLoaded = source.some(({ films: sectionFilms }) => sectionFilms.length > 0);
+    if (kidsMode && !isLoaded && rawSource.some((section) => section.films.length > 0)) {
+      return { data: items, stickyHeaderIndices: headerIndices, hasFilms: false, filteredEmpty: true };
+    }
 
     const thumbnailRows = isSectioned
       ? (isTV ? SECTION_THUMBNAILS_ROWS_TV : SECTION_THUMBNAILS_ROWS)
@@ -128,7 +146,7 @@ export function FilmGridContainer({
     });
 
     return { data: items, stickyHeaderIndices: headerIndices, hasFilms: isLoaded };
-  }, [films, sections, isSectioned, isEmpty, hideGrid, isTV, numberOfColumns]);
+  }, [films, sections, isSectioned, isEmpty, hideGrid, isTV, numberOfColumns, kidsMode]);
 
   const loadNextPage = async (onLoading: (state: boolean) => void, isRefresh = false) => {
     if (!updatingStateRef.current) {
@@ -174,6 +192,12 @@ export function FilmGridContainer({
     handleScrollEnd: onNextLoad ? handleScrollEnd : undefined,
     handleRefresh: onNextLoad ? handleRefresh : undefined,
     ...props,
+    ...(filteredEmpty && {
+      isEmpty: true,
+      disableEmptyComponent: false,
+      centerEmptyComponent: true,
+      ListEmptyComponent: <ThemedText>{ t('No suitable films in this section') }</ThemedText>,
+    }),
   };
 
   return isTV ? <FilmGridComponentTV { ...containerProps } /> : <FilmGridComponent { ...containerProps } />;

@@ -11,7 +11,6 @@ import {
   saveEpisodeSubtitlePrefs,
   useAirSubtitleGlobalConfig,
 } from 'Air/subtitles/subtitleStore';
-import { useAirUxSettings } from 'Air/ux/uxSettingsStore';
 import { BookmarksOverlay } from 'Component/BookmarksOverlay';
 import { CommentsOverlay } from 'Component/CommentsOverlay';
 import { Loader } from 'Component/Loader';
@@ -219,31 +218,11 @@ export function PlayerComponent({
   const [isCommentsOpen, setIsCommentsOpen] = useState(false);
   const airSubtitlesOverlayRef = useRef<ThemedOverlayRef>(null);
   const airSubGlobal = useAirSubtitleGlobalConfig();
-  const airUx = useAirUxSettings();
   const [airSubPrefs, setAirSubPrefs] = useState<AirEpisodeSubtitlePrefs>(() => (
     getEpisodeSubtitlePrefs(film.id, voice.id, voice.lastSeasonId, voice.lastEpisodeId)
   ));
   const [airPrimaryCues, setAirPrimaryCues] = useState<AirSubtitleCue[]>([]);
   const [airSecondaryCues, setAirSecondaryCues] = useState<AirSubtitleCue[]>([]);
-  const [airCurrentSec, setAirCurrentSec] = useState(0);
-  const [airDurationSec, setAirDurationSec] = useState(0);
-
-  const needsAirClock = airPrimaryCues.length > 0
-    || airSecondaryCues.length > 0
-    || airUx.skipIntroEnabled;
-
-  useEffect(() => {
-    if (!needsAirClock) {
-      return undefined;
-    }
-
-    const timer = setInterval(() => {
-      setAirCurrentSec(player.currentTime ?? 0);
-      setAirDurationSec(player.duration ?? 0);
-    }, 500);
-
-    return () => clearInterval(timer);
-  }, [needsAirClock, player]);
 
   const handleUpdateAirSubPrefs = useCallback((patch: Partial<AirEpisodeSubtitlePrefs>) => {
     const updated = saveEpisodeSubtitlePrefs(
@@ -1082,7 +1061,6 @@ export function PlayerComponent({
         pictureInPicture={ false }
       />
       <AirDualSubtitlesLayer
-        currentTimeSec={ airCurrentSec }
         primaryCues={ airPrimaryCues }
         secondaryCues={ airSecondaryCues }
         offsetMs={ airSubPrefs.offsetMs }
@@ -1090,9 +1068,7 @@ export function PlayerComponent({
         dualEnabled={ airSubGlobal.dualSubtitlesEnabled }
       />
       <AirSkipIntroButton
-        currentTimeSec={ airCurrentSec }
-        durationSec={ airDurationSec }
-        onSkip={ (targetSec) => seekToPosition(targetSec) }
+        onSkipSeconds={ (sec) => rewindPosition(RewindDirection.FORWARD, sec) }
       />
       <AirPlayerStatsHud />
       { renderError() }

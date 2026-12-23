@@ -4,13 +4,13 @@ import {
   findActiveSubtitleText,
 } from 'Air/subtitles/subtitleCueParser';
 import { ThemedText } from 'Component/ThemedText';
+import { usePlayerProgressContext } from 'Context/PlayerProgressContext';
 import { useThemedStyles } from 'Hooks/useThemedStyles';
 import { memo, useMemo } from 'react';
 import { View } from 'react-native';
 import { Theme, ThemedStyles } from 'Theme/types';
 
 export interface AirDualSubtitlesLayerProps {
-  currentTimeSec: number;
   primaryCues: readonly AirSubtitleCue[];
   secondaryCues: readonly AirSubtitleCue[];
   offsetMs: number;
@@ -51,10 +51,9 @@ const componentStyles = ({ scale }: Theme) => ({
 
 /**
  * Слой рендеринга пользовательских и двойных субтитров HDrezka Air.
- * Поддерживает мгновенный сдвиг задержки (`offsetMs`) и пересчёт FPS без рестарта плеера.
+ * Подписан напрямую на `PlayerProgressContext` (без polling-таймеров в основном плеере).
  */
 export const AirDualSubtitlesLayer = memo(({
-  currentTimeSec,
   primaryCues,
   secondaryCues,
   offsetMs,
@@ -62,6 +61,8 @@ export const AirDualSubtitlesLayer = memo(({
   dualEnabled,
 }: AirDualSubtitlesLayerProps) => {
   const styles = useThemedStyles(componentStyles);
+  const { progressStatus } = usePlayerProgressContext();
+  const currentTimeSec = progressStatus.currentTimeSec ?? 0;
 
   const primaryText = useMemo(
     () => findActiveSubtitleText(primaryCues, currentTimeSec, offsetMs, fpsPreset),

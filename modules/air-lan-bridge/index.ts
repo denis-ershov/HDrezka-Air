@@ -36,6 +36,12 @@ interface AirLanSubscription {
 interface AirLanBridgeNative {
   start(mode: AirLanBridgeMode): AirLanBridgeSession;
   stop(): void;
+  getStorageEncryptionKey?: () => string | null;
+  extractZipSubtitle?: (
+    zipPath: string,
+    season: number,
+    episode: number
+  ) => { filename: string; filePath: string } | null;
   addListener?: (eventName: string, listener: (payload: unknown) => void) => AirLanSubscription;
 }
 
@@ -51,6 +57,26 @@ export function startAirLanBridge(mode: AirLanBridgeMode = 'login'): AirLanBridg
 
 export function stopAirLanBridge(): void {
   nativeModule?.stop();
+}
+
+export function getAirStorageEncryptionKey(): string | undefined {
+  try {
+    return nativeModule?.getStorageEncryptionKey?.() ?? undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+export function extractAirZipSubtitle(
+  zipPath: string,
+  season = 0,
+  episode = 0
+): { filename: string; filePath: string } | null {
+  try {
+    return nativeModule?.extractZipSubtitle?.(zipPath, season, episode) ?? null;
+  } catch {
+    return null;
+  }
 }
 
 export function subscribeAirLanBridge<T>(

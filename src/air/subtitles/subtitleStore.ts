@@ -58,8 +58,28 @@ function saveJson<T>(key: string, value: T): void {
   }
 }
 
+function loadSecureJson<T>(key: string): T | null {
+  try {
+    const raw = storage.getSecureStorage().loadString(key);
+
+    return raw ? (JSON.parse(raw) as T) : null;
+  } catch {
+    return null;
+  }
+}
+
+function saveSecureJson<T>(key: string, value: T): boolean {
+  try {
+    const raw = JSON.stringify(value);
+
+    return storage.getSecureStorage().saveString(key, raw) && storage.readSecret(key) === raw;
+  } catch {
+    return false;
+  }
+}
+
 export function getAirSubtitleGlobalConfig(): AirSubtitleGlobalConfig {
-  const saved = loadJson<Partial<AirSubtitleGlobalConfig>>(GLOBAL_CONFIG_KEY);
+  const saved = loadSecureJson<Partial<AirSubtitleGlobalConfig>>(GLOBAL_CONFIG_KEY);
 
   return {
     ...DEFAULT_GLOBAL_CONFIG,
@@ -67,13 +87,17 @@ export function getAirSubtitleGlobalConfig(): AirSubtitleGlobalConfig {
   };
 }
 
-export function updateAirSubtitleGlobalConfig(patch: Partial<AirSubtitleGlobalConfig>): void {
+export function updateAirSubtitleGlobalConfig(patch: Partial<AirSubtitleGlobalConfig>): boolean {
   const next = {
     ...getAirSubtitleGlobalConfig(),
     ...patch,
   };
-  saveJson(GLOBAL_CONFIG_KEY, next);
+  if (!saveSecureJson(GLOBAL_CONFIG_KEY, next)) {
+    return false;
+  }
   emitChange();
+
+  return true;
 }
 
 export function useAirSubtitleGlobalConfig(): AirSubtitleGlobalConfig {

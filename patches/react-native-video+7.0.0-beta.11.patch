@@ -113,3 +113,162 @@ index 0c693ec..ca4e1b1 100644
      private const val NOTIFICATION_CHANNEL_ID = "twg_video_playback"
    }
  
+diff --git a/node_modules/react-native-video/android/src/main/java/com/twg/video/hybrids/videoplayer/HybridVideoPlayer.kt b/node_modules/react-native-video/android/src/main/java/com/twg/video/hybrids/videoplayer/HybridVideoPlayer.kt
+--- a/node_modules/react-native-video/android/src/main/java/com/twg/video/hybrids/videoplayer/HybridVideoPlayer.kt
++++ b/node_modules/react-native-video/android/src/main/java/com/twg/video/hybrids/videoplayer/HybridVideoPlayer.kt
+@@ -218,6 +218,13 @@
+     // Create a LoadControl with the allocator
+     val loadControl = DefaultLoadControl.Builder()
+       .setAllocator(allocator!!)
++      .apply {
++        // Ручная длительность буфера не меняет лимит выбранного профиля Air.
++        bufferConfig?.targetBufferBytes?.toInt()?.takeIf { it > 0 }?.let { bytes ->
++          setTargetBufferBytes(bytes)
++          setPrioritizeTimeOverSizeThresholds(false)
++        }
++      }
+       .setBufferDurationsMs(
+         bufferConfig?.minBufferMs?.toInt() ?: DEFAULT_MIN_BUFFER_DURATION_MS, // minBufferMs
+         bufferConfig?.maxBufferMs?.toInt() ?: DEFAULT_MAX_BUFFER_DURATION_MS, // maxBufferMs
+diff --git a/node_modules/react-native-video/nitrogen/generated/shared/c++/BufferConfig.hpp b/node_modules/react-native-video/nitrogen/generated/shared/c++/BufferConfig.hpp
+--- a/node_modules/react-native-video/nitrogen/generated/shared/c++/BufferConfig.hpp
++++ b/node_modules/react-native-video/nitrogen/generated/shared/c++/BufferConfig.hpp
+@@ -55,10 +55,11 @@
+     std::optional<Resolution> preferredMaximumResolution     SWIFT_PRIVATE;
+     std::optional<double> preferredPeakBitRateForExpensiveNetworks     SWIFT_PRIVATE;
+     std::optional<Resolution> preferredMaximumResolutionForExpensiveNetworks     SWIFT_PRIVATE;
++    std::optional<double> targetBufferBytes     SWIFT_PRIVATE;
+ 
+   public:
+     BufferConfig() = default;
+-    explicit BufferConfig(std::optional<LivePlaybackParams> livePlayback, std::optional<double> minBufferMs, std::optional<double> maxBufferMs, std::optional<double> bufferForPlaybackMs, std::optional<double> bufferForPlaybackAfterRebufferMs, std::optional<double> backBufferDurationMs, std::optional<double> preferredForwardBufferDurationMs, std::optional<double> preferredPeakBitRate, std::optional<Resolution> preferredMaximumResolution, std::optional<double> preferredPeakBitRateForExpensiveNetworks, std::optional<Resolution> preferredMaximumResolutionForExpensiveNetworks): livePlayback(livePlayback), minBufferMs(minBufferMs), maxBufferMs(maxBufferMs), bufferForPlaybackMs(bufferForPlaybackMs), bufferForPlaybackAfterRebufferMs(bufferForPlaybackAfterRebufferMs), backBufferDurationMs(backBufferDurationMs), preferredForwardBufferDurationMs(preferredForwardBufferDurationMs), preferredPeakBitRate(preferredPeakBitRate), preferredMaximumResolution(preferredMaximumResolution), preferredPeakBitRateForExpensiveNetworks(preferredPeakBitRateForExpensiveNetworks), preferredMaximumResolutionForExpensiveNetworks(preferredMaximumResolutionForExpensiveNetworks) {}
++    explicit BufferConfig(std::optional<LivePlaybackParams> livePlayback, std::optional<double> minBufferMs, std::optional<double> maxBufferMs, std::optional<double> bufferForPlaybackMs, std::optional<double> bufferForPlaybackAfterRebufferMs, std::optional<double> backBufferDurationMs, std::optional<double> preferredForwardBufferDurationMs, std::optional<double> preferredPeakBitRate, std::optional<Resolution> preferredMaximumResolution, std::optional<double> preferredPeakBitRateForExpensiveNetworks, std::optional<Resolution> preferredMaximumResolutionForExpensiveNetworks, std::optional<double> targetBufferBytes = std::nullopt): livePlayback(livePlayback), minBufferMs(minBufferMs), maxBufferMs(maxBufferMs), bufferForPlaybackMs(bufferForPlaybackMs), bufferForPlaybackAfterRebufferMs(bufferForPlaybackAfterRebufferMs), backBufferDurationMs(backBufferDurationMs), preferredForwardBufferDurationMs(preferredForwardBufferDurationMs), preferredPeakBitRate(preferredPeakBitRate), preferredMaximumResolution(preferredMaximumResolution), preferredPeakBitRateForExpensiveNetworks(preferredPeakBitRateForExpensiveNetworks), preferredMaximumResolutionForExpensiveNetworks(preferredMaximumResolutionForExpensiveNetworks), targetBufferBytes(targetBufferBytes) {}
+ 
+   public:
+     friend bool operator==(const BufferConfig& lhs, const BufferConfig& rhs) = default;
+@@ -84,7 +85,8 @@
+         JSIConverter<std::optional<double>>::fromJSI(runtime, obj.getProperty(runtime, PropNameIDCache::get(runtime, "preferredPeakBitRate"))),
+         JSIConverter<std::optional<margelo::nitro::video::Resolution>>::fromJSI(runtime, obj.getProperty(runtime, PropNameIDCache::get(runtime, "preferredMaximumResolution"))),
+         JSIConverter<std::optional<double>>::fromJSI(runtime, obj.getProperty(runtime, PropNameIDCache::get(runtime, "preferredPeakBitRateForExpensiveNetworks"))),
+-        JSIConverter<std::optional<margelo::nitro::video::Resolution>>::fromJSI(runtime, obj.getProperty(runtime, PropNameIDCache::get(runtime, "preferredMaximumResolutionForExpensiveNetworks")))
++        JSIConverter<std::optional<margelo::nitro::video::Resolution>>::fromJSI(runtime, obj.getProperty(runtime, PropNameIDCache::get(runtime, "preferredMaximumResolutionForExpensiveNetworks"))),
++        JSIConverter<std::optional<double>>::fromJSI(runtime, obj.getProperty(runtime, PropNameIDCache::get(runtime, "targetBufferBytes")))
+       );
+     }
+     static inline jsi::Value toJSI(jsi::Runtime& runtime, const margelo::nitro::video::BufferConfig& arg) {
+@@ -95,6 +97,7 @@
+       obj.setProperty(runtime, PropNameIDCache::get(runtime, "bufferForPlaybackMs"), JSIConverter<std::optional<double>>::toJSI(runtime, arg.bufferForPlaybackMs));
+       obj.setProperty(runtime, PropNameIDCache::get(runtime, "bufferForPlaybackAfterRebufferMs"), JSIConverter<std::optional<double>>::toJSI(runtime, arg.bufferForPlaybackAfterRebufferMs));
+       obj.setProperty(runtime, PropNameIDCache::get(runtime, "backBufferDurationMs"), JSIConverter<std::optional<double>>::toJSI(runtime, arg.backBufferDurationMs));
++      obj.setProperty(runtime, PropNameIDCache::get(runtime, "targetBufferBytes"), JSIConverter<std::optional<double>>::toJSI(runtime, arg.targetBufferBytes));
+       obj.setProperty(runtime, PropNameIDCache::get(runtime, "preferredForwardBufferDurationMs"), JSIConverter<std::optional<double>>::toJSI(runtime, arg.preferredForwardBufferDurationMs));
+       obj.setProperty(runtime, PropNameIDCache::get(runtime, "preferredPeakBitRate"), JSIConverter<std::optional<double>>::toJSI(runtime, arg.preferredPeakBitRate));
+       obj.setProperty(runtime, PropNameIDCache::get(runtime, "preferredMaximumResolution"), JSIConverter<std::optional<margelo::nitro::video::Resolution>>::toJSI(runtime, arg.preferredMaximumResolution));
+@@ -116,6 +119,7 @@
+       if (!JSIConverter<std::optional<double>>::canConvert(runtime, obj.getProperty(runtime, PropNameIDCache::get(runtime, "bufferForPlaybackMs")))) return false;
+       if (!JSIConverter<std::optional<double>>::canConvert(runtime, obj.getProperty(runtime, PropNameIDCache::get(runtime, "bufferForPlaybackAfterRebufferMs")))) return false;
+       if (!JSIConverter<std::optional<double>>::canConvert(runtime, obj.getProperty(runtime, PropNameIDCache::get(runtime, "backBufferDurationMs")))) return false;
++      if (!JSIConverter<std::optional<double>>::canConvert(runtime, obj.getProperty(runtime, PropNameIDCache::get(runtime, "targetBufferBytes")))) return false;
+       if (!JSIConverter<std::optional<double>>::canConvert(runtime, obj.getProperty(runtime, PropNameIDCache::get(runtime, "preferredForwardBufferDurationMs")))) return false;
+       if (!JSIConverter<std::optional<double>>::canConvert(runtime, obj.getProperty(runtime, PropNameIDCache::get(runtime, "preferredPeakBitRate")))) return false;
+       if (!JSIConverter<std::optional<margelo::nitro::video::Resolution>>::canConvert(runtime, obj.getProperty(runtime, PropNameIDCache::get(runtime, "preferredMaximumResolution")))) return false;
+diff --git a/node_modules/react-native-video/nitrogen/generated/android/c++/JBufferConfig.hpp b/node_modules/react-native-video/nitrogen/generated/android/c++/JBufferConfig.hpp
+--- a/node_modules/react-native-video/nitrogen/generated/android/c++/JBufferConfig.hpp
++++ b/node_modules/react-native-video/nitrogen/generated/android/c++/JBufferConfig.hpp
+@@ -47,6 +47,8 @@
+       jni::local_ref<jni::JDouble> bufferForPlaybackAfterRebufferMs = this->getFieldValue(fieldBufferForPlaybackAfterRebufferMs);
+       static const auto fieldBackBufferDurationMs = clazz->getField<jni::JDouble>("backBufferDurationMs");
+       jni::local_ref<jni::JDouble> backBufferDurationMs = this->getFieldValue(fieldBackBufferDurationMs);
++      static const auto fieldTargetBufferBytes = clazz->getField<jni::JDouble>("targetBufferBytes");
++      jni::local_ref<jni::JDouble> targetBufferBytes = this->getFieldValue(fieldTargetBufferBytes);
+       static const auto fieldPreferredForwardBufferDurationMs = clazz->getField<jni::JDouble>("preferredForwardBufferDurationMs");
+       jni::local_ref<jni::JDouble> preferredForwardBufferDurationMs = this->getFieldValue(fieldPreferredForwardBufferDurationMs);
+       static const auto fieldPreferredPeakBitRate = clazz->getField<jni::JDouble>("preferredPeakBitRate");
+@@ -68,7 +70,8 @@
+         preferredPeakBitRate != nullptr ? std::make_optional(preferredPeakBitRate->value()) : std::nullopt,
+         preferredMaximumResolution != nullptr ? std::make_optional(preferredMaximumResolution->toCpp()) : std::nullopt,
+         preferredPeakBitRateForExpensiveNetworks != nullptr ? std::make_optional(preferredPeakBitRateForExpensiveNetworks->value()) : std::nullopt,
+-        preferredMaximumResolutionForExpensiveNetworks != nullptr ? std::make_optional(preferredMaximumResolutionForExpensiveNetworks->toCpp()) : std::nullopt
++        preferredMaximumResolutionForExpensiveNetworks != nullptr ? std::make_optional(preferredMaximumResolutionForExpensiveNetworks->toCpp()) : std::nullopt,
++        targetBufferBytes != nullptr ? std::make_optional(targetBufferBytes->value()) : std::nullopt
+       );
+     }
+ 
+@@ -78,7 +81,7 @@
+      */
+     [[maybe_unused]]
+     static jni::local_ref<JBufferConfig::javaobject> fromCpp(const BufferConfig& value) {
+-      using JSignature = JBufferConfig(jni::alias_ref<JLivePlaybackParams>, jni::alias_ref<jni::JDouble>, jni::alias_ref<jni::JDouble>, jni::alias_ref<jni::JDouble>, jni::alias_ref<jni::JDouble>, jni::alias_ref<jni::JDouble>, jni::alias_ref<jni::JDouble>, jni::alias_ref<jni::JDouble>, jni::alias_ref<JResolution>, jni::alias_ref<jni::JDouble>, jni::alias_ref<JResolution>);
++      using JSignature = JBufferConfig(jni::alias_ref<JLivePlaybackParams>, jni::alias_ref<jni::JDouble>, jni::alias_ref<jni::JDouble>, jni::alias_ref<jni::JDouble>, jni::alias_ref<jni::JDouble>, jni::alias_ref<jni::JDouble>, jni::alias_ref<jni::JDouble>, jni::alias_ref<jni::JDouble>, jni::alias_ref<JResolution>, jni::alias_ref<jni::JDouble>, jni::alias_ref<JResolution>, jni::alias_ref<jni::JDouble>);
+       static const auto clazz = javaClassStatic();
+       static const auto create = clazz->getStaticMethod<JSignature>("fromCpp");
+       return create(
+@@ -93,7 +96,8 @@
+         value.preferredPeakBitRate.has_value() ? jni::JDouble::valueOf(value.preferredPeakBitRate.value()) : nullptr,
+         value.preferredMaximumResolution.has_value() ? JResolution::fromCpp(value.preferredMaximumResolution.value()) : nullptr,
+         value.preferredPeakBitRateForExpensiveNetworks.has_value() ? jni::JDouble::valueOf(value.preferredPeakBitRateForExpensiveNetworks.value()) : nullptr,
+-        value.preferredMaximumResolutionForExpensiveNetworks.has_value() ? JResolution::fromCpp(value.preferredMaximumResolutionForExpensiveNetworks.value()) : nullptr
++        value.preferredMaximumResolutionForExpensiveNetworks.has_value() ? JResolution::fromCpp(value.preferredMaximumResolutionForExpensiveNetworks.value()) : nullptr,
++        value.targetBufferBytes.has_value() ? jni::JDouble::valueOf(value.targetBufferBytes.value()) : nullptr
+       );
+     }
+   };
+diff --git a/node_modules/react-native-video/nitrogen/generated/android/kotlin/com/margelo/nitro/video/BufferConfig.kt b/node_modules/react-native-video/nitrogen/generated/android/kotlin/com/margelo/nitro/video/BufferConfig.kt
+--- a/node_modules/react-native-video/nitrogen/generated/android/kotlin/com/margelo/nitro/video/BufferConfig.kt
++++ b/node_modules/react-native-video/nitrogen/generated/android/kotlin/com/margelo/nitro/video/BufferConfig.kt
+@@ -49,7 +49,10 @@
+   val preferredPeakBitRateForExpensiveNetworks: Double?,
+   @DoNotStrip
+   @Keep
+-  val preferredMaximumResolutionForExpensiveNetworks: Resolution?
++  val preferredMaximumResolutionForExpensiveNetworks: Resolution?,
++  @DoNotStrip
++  @Keep
++  val targetBufferBytes: Double? = null
+ ) {
+   /* primary constructor */
+ 
+@@ -61,8 +64,8 @@
+     @Keep
+     @Suppress("unused")
+     @JvmStatic
+-    private fun fromCpp(livePlayback: LivePlaybackParams?, minBufferMs: Double?, maxBufferMs: Double?, bufferForPlaybackMs: Double?, bufferForPlaybackAfterRebufferMs: Double?, backBufferDurationMs: Double?, preferredForwardBufferDurationMs: Double?, preferredPeakBitRate: Double?, preferredMaximumResolution: Resolution?, preferredPeakBitRateForExpensiveNetworks: Double?, preferredMaximumResolutionForExpensiveNetworks: Resolution?): BufferConfig {
+-      return BufferConfig(livePlayback, minBufferMs, maxBufferMs, bufferForPlaybackMs, bufferForPlaybackAfterRebufferMs, backBufferDurationMs, preferredForwardBufferDurationMs, preferredPeakBitRate, preferredMaximumResolution, preferredPeakBitRateForExpensiveNetworks, preferredMaximumResolutionForExpensiveNetworks)
++    private fun fromCpp(livePlayback: LivePlaybackParams?, minBufferMs: Double?, maxBufferMs: Double?, bufferForPlaybackMs: Double?, bufferForPlaybackAfterRebufferMs: Double?, backBufferDurationMs: Double?, preferredForwardBufferDurationMs: Double?, preferredPeakBitRate: Double?, preferredMaximumResolution: Resolution?, preferredPeakBitRateForExpensiveNetworks: Double?, preferredMaximumResolutionForExpensiveNetworks: Resolution?, targetBufferBytes: Double?): BufferConfig {
++      return BufferConfig(livePlayback, minBufferMs, maxBufferMs, bufferForPlaybackMs, bufferForPlaybackAfterRebufferMs, backBufferDurationMs, preferredForwardBufferDurationMs, preferredPeakBitRate, preferredMaximumResolution, preferredPeakBitRateForExpensiveNetworks, preferredMaximumResolutionForExpensiveNetworks, targetBufferBytes)
+     }
+   }
+ }
+diff --git a/node_modules/react-native-video/src/core/types/BufferConfig.ts b/node_modules/react-native-video/src/core/types/BufferConfig.ts
+--- a/node_modules/react-native-video/src/core/types/BufferConfig.ts
++++ b/node_modules/react-native-video/src/core/types/BufferConfig.ts
+@@ -68,6 +68,7 @@
+    * @platform android
+    */
+   backBufferDurationMs?: number;
++  targetBufferBytes?: number;
+ 
+   // -------- iOS specific options --------
+ 
+diff --git a/node_modules/react-native-video/lib/typescript/module/src/core/types/BufferConfig.d.ts b/node_modules/react-native-video/lib/typescript/module/src/core/types/BufferConfig.d.ts
+--- a/node_modules/react-native-video/lib/typescript/module/src/core/types/BufferConfig.d.ts
++++ b/node_modules/react-native-video/lib/typescript/module/src/core/types/BufferConfig.d.ts
+@@ -63,6 +63,7 @@
+      * @platform android
+      */
+     backBufferDurationMs?: number;
++    targetBufferBytes?: number;
+     /**
+      * The preferred duration (ms) of media that the player will attempt to retain in the buffer.
+      * @platform ios, visionOS, tvOS
+diff --git a/node_modules/react-native-video/lib/typescript/commonjs/src/core/types/BufferConfig.d.ts b/node_modules/react-native-video/lib/typescript/commonjs/src/core/types/BufferConfig.d.ts
+--- a/node_modules/react-native-video/lib/typescript/commonjs/src/core/types/BufferConfig.d.ts
++++ b/node_modules/react-native-video/lib/typescript/commonjs/src/core/types/BufferConfig.d.ts
+@@ -63,6 +63,7 @@
+      * @platform android
+      */
+     backBufferDurationMs?: number;
++    targetBufferBytes?: number;
+     /**
+      * The preferred duration (ms) of media that the player will attempt to retain in the buffer.
+      * @platform ios, visionOS, tvOS

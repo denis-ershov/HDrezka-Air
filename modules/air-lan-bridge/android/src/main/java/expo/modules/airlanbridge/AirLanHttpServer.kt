@@ -127,8 +127,24 @@ class AirLanHttpServer(
 
   fun shutdown() {
     stop()
+    cleanupTempSubtitles(maxTotalBytes = 0)
     executor.shutdownNow()
     scheduler.shutdownNow()
+  }
+
+  private fun cleanupTempSubtitles(maxTotalBytes: Long = 15L * 1024 * 1024) {
+    try {
+      val dir = File(context.cacheDir, "air-subtitles")
+      if (!dir.exists()) return
+      val files = dir.listFiles()?.sortedBy { it.lastModified() } ?: return
+      var total = files.sumOf { it.length() }
+      for (f in files) {
+        if (total <= maxTotalBytes && maxTotalBytes > 0) break
+        total -= f.length()
+        f.delete()
+      }
+    } catch (_: Exception) {
+    }
   }
 
   private fun handleClient(socket: Socket, defaultMode: String) {
@@ -199,13 +215,11 @@ class AirLanHttpServer(
           "/api/login" -> {
             val json = JSONObject(String(body, Charsets.UTF_8))
             val username = json.optString("username", "").trim()
-            val password = json.optString("password", "")
             val mirror = json.optString("mirror", "").trim()
-            // Одноразовый токен/PIN сгорают сразу после получения данных входа;
-            // пароль не логируется и не сохраняется на диск.
+            // P0 security: пароль не принимается по открытому HTTP — передаются только зеркало и логин.
             activeToken = ""
             activePin = ""
-            onLoginReceived(username, password, mirror)
+            onLoginReceived(username, "", mirror)
             sendResponse(s, 200, "application/json", """{"ok":true}""")
             scheduler.schedule({ stop() }, 1, TimeUnit.SECONDS)
           }
@@ -217,6 +231,7 @@ class AirLanHttpServer(
               sendResponse(s, 400, "application/json", """{"ok":false,"error":"Unsupported file extension"}""")
               return
             }
+            cleanupTempSubtitles()
             val dir = File(context.cacheDir, "air-subtitles").apply { mkdirs() }
             val outFile = File(dir, "${System.currentTimeMillis()}_$safeName")
             outFile.writeBytes(body)
@@ -356,10 +371,10 @@ if (mode === 'subtitles') {
     st.textContent = r.ok ? 'Отправлено на ТВ! Открываю на ' + sec + ' сек...' : 'Ошибка (проверьте PIN-код).';
   };
 } else {
-  app.innerHTML = '<label>Логин / Email</label><input id="user" autocomplete="username"/><label>Пароль</label><input id="pass" type="password" autocomplete="current-password"/><label>Зеркало HTTPS (опционально)</label><input id="mirror" placeholder="https://..."/><p style="font-size:12px;color:#9ca3af;margin-top:8px">Данные передаются напрямую на ваш ТВ в домашней Wi-Fi сети, пароль не сохраняется.</p><button id="send">Войти на ТВ</button>';
+  app.innerHTML = '<label>Логин / Email</label><input id="user" autocomplete="username"/><label>Зеркало HTTPS (опционально)</label><input id="mirror" placeholder="https://..."/><p style="font-size:12px;color:#9ca3af;margin-top:8px">Для безопасности пароль не передаётся по HTTP — введите его на экране ТВ после отправки.</p><button id="send">Отправить на ТВ</button>';
   document.getElementById('send').onclick = async () => {
-    const r = await fetch('/api/login', { method:'POST', headers:{...authHeaders(),'Content-Type':'application/json'}, body:JSON.stringify({username:document.getElementById('user').value,password:document.getElementById('pass').value,mirror:document.getElementById('mirror').value}) });
-    st.textContent = r.ok ? 'Данные отправлены на ТВ! Выполняется вход...' : 'Ошибка (проверьте PIN-код или обновите QR на ТВ).';
+    const r = await fetch('/api/login', { method:'POST', headers:{...authHeaders(),'Content-Type':'application/json'}, body:JSON.stringify({username:document.getElementById('user').value,mirror:document.getElementById('mirror').value}) });
+    st.textContent = r.ok ? 'Логин и зеркало отправлены на ТВ! Введите пароль на ТВ.' : 'Ошибка (проверьте PIN-код или обновите QR на ТВ).';
   };
 }
 </script></body></html>"""

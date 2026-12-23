@@ -1,5 +1,16 @@
 /* eslint-disable max-len */
 const en = {
+  'Restricted in kids mode': 'Restricted in kids mode',
+  'No suitable films in this section': 'No suitable films in this section',
+  'Secure storage unavailable': 'Secure storage unavailable',
+  'Enter 4 to 6 digits': 'Enter 4 to 6 digits',
+  'Invalid film link or time': 'Invalid film link or time',
+  'Resume on TV': 'Resume on TV',
+  'Resume at {{time}}?': 'Resume at {{time}}?',
+  'Select the episode for {{time}}': 'Select the episode for {{time}}',
+  'Resume at supplied time': 'Resume at supplied time',
+  'Open film only': 'Open film only',
+  'Unable to save progress': 'Unable to save progress',
   'Language': 'Language',
   'Interface language': 'Interface language',
   'Home': 'Home',

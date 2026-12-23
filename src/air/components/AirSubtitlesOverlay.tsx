@@ -1,6 +1,7 @@
 import { AirLanBridgeOverlay } from 'Air/components/AirLanBridgeOverlay';
 import {
   OpenSubtitlesProvider,
+  requestOpenSubtitlesDownloadUrl,
   searchAllSubtitleProviders,
   SubDlProvider,
   SubtitleProvider,
@@ -12,13 +13,14 @@ import {
   AirEpisodeSubtitlePrefs,
   useAirSubtitleGlobalConfig,
 } from 'Air/subtitles/subtitleStore';
+import { extractSubtitleFromZipBytes } from 'Air/subtitles/zipExtractor';
 import { ThemedButton } from 'Component/ThemedButton';
 import { ThemedOverlay } from 'Component/ThemedOverlay';
 import { ThemedOverlayRef } from 'Component/ThemedOverlay/ThemedOverlay.type';
 import { ThemedText } from 'Component/ThemedText';
-import { File } from 'expo-file-system';
+import { File, Paths } from 'expo-file-system';
 import { useThemedStyles } from 'Hooks/useThemedStyles';
-import { AirLanSubtitlePayload } from 'Modules/air-lan-bridge';
+import { AirLanSubtitlePayload, extractAirZipSubtitle } from 'Modules/air-lan-bridge';
 import { RefObject, useCallback, useRef, useState } from 'react';
 import { ScrollView, View } from 'react-native';
 import { Theme, ThemedStyles } from 'Theme/types';
@@ -110,23 +112,47 @@ export function AirSubtitlesOverlay({
 
   const handleLanSubtitle = useCallback(async ({ filePath, filename }: AirLanSubtitlePayload) => {
     try {
-      const uri = filePath.startsWith('file://') ? filePath : `file://${filePath}`;
-      const bytes = await new File(uri).bytes();
+      let targetUri = filePath.startsWith('file://') ? filePath : `file://${filePath}`;
+      let targetName = filename;
+
+      if (filename.toLowerCase().endsWith('.zip')) {
+        const extracted = extractAirZipSubtitle(filePath, season ?? 0, episode ?? 0);
+        if (extracted) {
+          targetUri = `file://${extracted.filePath}`;
+          targetName = extracted.filename;
+        } else {
+          const zipBytes = await new File(targetUri).bytes();
+          const fallback = extractSubtitleFromZipBytes(zipBytes, season, episode);
+          if (!fallback) {
+            setStatus(`В архиве ${filename} не найдено подходящих субтитров.`);
+
+            return;
+          }
+          const { text, encoding } = decodeSubtitleBytes(fallback.bytes);
+          const cues = parseSubtitleCues(text, fallback.filename);
+          onCuesLoaded(targetSlot, fallback.filename, targetUri, cues);
+          setStatus(`Извлечено ${cues.length} реплик (${encoding.toUpperCase()}): ${fallback.filename}`);
+
+          return;
+        }
+      }
+
+      const bytes = await new File(targetUri).bytes();
       const { text, encoding } = decodeSubtitleBytes(bytes);
-      const cues = parseSubtitleCues(text, filename);
+      const cues = parseSubtitleCues(text, targetName);
 
       if (cues.length === 0) {
-        setStatus(`Не удалось распознать реплики в ${filename}.`);
+        setStatus(`Не удалось распознать реплики в ${targetName}.`);
 
         return;
       }
 
-      onCuesLoaded(targetSlot, filename, uri, cues);
-      setStatus(`Загружено ${cues.length} реплик (${encoding.toUpperCase()}): ${filename}`);
+      onCuesLoaded(targetSlot, targetName, targetUri, cues);
+      setStatus(`Загружено ${cues.length} реплик (${encoding.toUpperCase()}): ${targetName}`);
     } catch (error) {
       setStatus(`Ошибка чтения файла: ${(error as Error).message}`);
     }
-  }, [onCuesLoaded, targetSlot]);
+  }, [episode, onCuesLoaded, season, targetSlot]);
 
   const handleOnlineSearch = useCallback(async () => {
     const providers: SubtitleProvider[] = [];
@@ -162,25 +188,60 @@ export function AirSubtitlesOverlay({
   }, [episode, filmTitle, globalConfig, season]);
 
   const handleDownloadResult = useCallback(async (item: SubtitleSearchResult) => {
-    if (!item.downloadUrl) {
-      setStatus('Для этого провайдера требуется прямая ссылка скачивания.');
-
-      return;
-    }
-
     try {
-      const response = await fetch(item.downloadUrl);
+      let downloadUrl = item.downloadUrl;
+      if (!downloadUrl && item.provider === 'opensubtitles' && item.fileId) {
+        downloadUrl = (await requestOpenSubtitlesDownloadUrl(
+          globalConfig.openSubtitlesApiKey,
+          item.fileId
+        )) ?? undefined;
+      }
+
+      if (!downloadUrl) {
+        setStatus('Не удалось получить ссылку скачивания от провайдера.');
+
+        return;
+      }
+
+      const response = await fetch(downloadUrl);
       const buffer = new Uint8Array(await response.arrayBuffer());
-      const { text } = decodeSubtitleBytes(buffer);
-      const cues = parseSubtitleCues(text, item.releaseName);
+      let rawBytes: Uint8Array = buffer;
+      let resolvedName = item.releaseName;
+
+      // SubDL часто отдаёт ZIP-архивы (magic bytes PK\x03\x04)
+      if (buffer.length >= 4 && buffer[0] === 0x50 && buffer[1] === 0x4b) {
+        const tmpZip = new File(Paths.cache, `air_dl_${Date.now()}.zip`);
+        tmpZip.write(buffer);
+        const extracted = extractAirZipSubtitle(tmpZip.uri, season ?? 0, episode ?? 0);
+        if (extracted) {
+          rawBytes = await new File(`file://${extracted.filePath}`).bytes();
+          resolvedName = extracted.filename;
+        } else {
+          const fallback = extractSubtitleFromZipBytes(buffer, season, episode);
+          if (fallback) {
+            rawBytes = fallback.bytes;
+            resolvedName = fallback.filename;
+          }
+        }
+        try {
+          tmpZip.delete();
+        } catch {
+          // ignore cleanup errors
+        }
+      }
+
+      const { text } = decodeSubtitleBytes(rawBytes);
+      const cues = parseSubtitleCues(text, resolvedName);
       if (cues.length > 0) {
-        onCuesLoaded(targetSlot, `${item.language.toUpperCase()} · ${item.releaseName}`, item.downloadUrl, cues);
-        setStatus(`Применены субтитры: ${item.releaseName}`);
+        onCuesLoaded(targetSlot, `${item.language.toUpperCase()} · ${resolvedName}`, downloadUrl, cues);
+        setStatus(`Применены субтитры: ${resolvedName}`);
+      } else {
+        setStatus('Не удалось разобрать реплики из скачанного файла.');
       }
     } catch (error) {
       setStatus(`Ошибка загрузки: ${(error as Error).message}`);
     }
-  }, [onCuesLoaded, targetSlot]);
+  }, [episode, globalConfig.openSubtitlesApiKey, onCuesLoaded, season, targetSlot]);
 
   const cycleFps = useCallback(() => {
     const idx = FPS_PRESETS.indexOf(prefs.fpsPreset);

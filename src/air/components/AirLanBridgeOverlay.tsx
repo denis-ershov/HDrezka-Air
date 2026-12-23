@@ -15,7 +15,7 @@ import {
   subscribeAirLanBridge,
 } from 'Modules/air-lan-bridge';
 import { RefObject, useCallback, useEffect, useState } from 'react';
-import { View } from 'react-native';
+import { AppState, View } from 'react-native';
 import { useAppTheme } from 'Theme/context';
 import { Theme, ThemedStyles } from 'Theme/types';
 
@@ -173,7 +173,19 @@ export function AirLanBridgeOverlay({
     };
   }, [session, onLoginReceived, onSubtitleReceived, onHandoffReceived, overlayRef]);
 
-  useEffect(() => () => stopAirLanBridge(), []);
+  useEffect(() => {
+    const sub = AppState.addEventListener('change', (nextState) => {
+      if (nextState !== 'active') {
+        stopAirLanBridge();
+        setSession(null);
+      }
+    });
+
+    return () => {
+      sub.remove();
+      stopAirLanBridge();
+    };
+  }, []);
 
   const title = mode === 'subtitles'
     ? 'Субтитры с телефона или ПК (QR / LAN)'

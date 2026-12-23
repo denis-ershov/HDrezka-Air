@@ -114,6 +114,7 @@ export function LoginFormComponent({
   const renderModal = () => (
     <ThemedOverlay
       ref={ overlayRef }
+      style={ styles.modalCentered }
       contentContainerStyle={ styles.overlay }
       useKeyboardAdjustment
     >

@@ -19,6 +19,7 @@ export interface PlayerVideoTrack {
 }
 
 export interface PlayerContainerProps {
+  initialPosition?: number;
   video: FilmVideoInterface;
   film: FilmInterface
   voice: FilmVoiceInterface;
@@ -101,6 +102,8 @@ export type ProgressStatus = {
   remainingTime: string;
   bufferedTime: string;
   endDate?: number;
+  currentTimeSec?: number;
+  durationSec?: number;
 };
 
 export interface LongEvent {

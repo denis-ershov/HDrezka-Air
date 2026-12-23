@@ -1,5 +1,6 @@
 /* eslint-disable max-len */
 import { airListCache } from 'Air/cache/listCache';
+import { canPersistServerWatch } from 'Air/privacy/privacyPolicy';
 import { getAirUxSettings } from 'Air/ux/uxSettingsStore';
 import { ApiInterface, ApiInterfaceConfig, ApiServiceType } from 'Api/type';
 import * as Device from 'expo-device';
@@ -1270,7 +1271,7 @@ const RezkaApi: RezkaApiInterface = {
   },
 
   async saveWatch(film, voice, currentTimeSec?: number) {
-    if (getAirUxSettings().incognitoMode) {
+    if (!canPersistServerWatch(getAirUxSettings())) {
       return;
     }
 
@@ -1280,19 +1281,13 @@ const RezkaApi: RezkaApiInterface = {
       ? String(Math.floor(currentTimeSec))
       : '1';
 
-    this.postJson<JSONResult>('/ajax/send_save', {
+    await this.postJson<JSONResult>('/ajax/send_save', {
       post_id: filmId,
       translator_id: voiceId,
       season: voice.lastSeasonId ?? '0',
       episode: voice.lastEpisodeId ?? '0',
       current_time: safeTime,
     });
-
-    // res.success is always false for some reason ¯\_(ツ)_/¯
-
-    // if (!res.success) {
-    //   throw new Error(res.message);
-    // }
   },
 
   async saveScheduleWatch(id) {

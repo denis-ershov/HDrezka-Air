@@ -1,0 +1,70 @@
+<p align="center">
+  <img src="assets/images/app-icon-rounded.png" alt="HDrezka Air" width="112" height="112" />
+</p>
+
+<h1 align="center">HDrezka Air</h1>
+
+<p align="center">
+  <strong>Lightweight and fast client for Android TV, TV boxes, and Android smartphones</strong>
+</p>
+
+<p align="center">
+  <a href="README.md">Русский</a> · <strong>English</strong>
+</p>
+
+<p align="center">
+  <a href="https://github.com/denis-ershov/HDrezka-Air/releases"><img src="https://img.shields.io/github/v/release/denis-ershov/HDrezka-Air?color=fb531e&label=Release" alt="Release" /></a>
+  <img src="https://img.shields.io/badge/Platform-Android%20TV%20%7C%20Android-22c55e" alt="Platform" />
+  <a href="LICENSE"><img src="https://img.shields.io/badge/License-MIT-blue" alt="MIT License" /></a>
+</p>
+
+---
+
+**HDrezka Air** is a modern open-source client forked from [Lumen](https://github.com/falcofemoralis/lumen), redesigned for smooth and reliable playback on smart TVs and low-RAM TV boxes (including 1–2 GB RAM devices), featuring an advanced subtitle system, a local LAN bridge for phone and PC, user profiles, and enhanced privacy controls.
+
+## Key Features
+
+### Lightweight Performance
+- **Performance Profiles (`Auto`, `Lite`, `Balanced`, `Quality`)** — automatically adapts to device memory or lets you choose your preferred balance in settings.
+- **Memory-Friendly UI** — throttled poster loading and downscaled image decoding, toggleable animations, inactive screen cleanup, and automatic image cache clearing before playback.
+- **Responsive Catalog** — built-in section caching and smooth remote-first D-Pad navigation.
+- **Dark TV Theme by Default** — comfortable living-room interface with no bright flashes on startup.
+
+### Next-Gen Video Player (Media3)
+- **Adaptive Buffering** — profile-aware memory buffer limits designed to prevent out-of-memory crashes on budget TV boxes.
+- **Automatic CDN Failover** — seamless recovery and fallback to backup CDN servers on network errors.
+- **Picture & Audio Enhancements** — Auto Frame Rate (AFR), loudness normalization (AudioFX), seek preview thumbnails, and a quick Skip Intro button.
+- **Playback Stats HUD** — optional diagnostics overlay showing codec, resolution, buffer health, and dropped frames.
+
+### Advanced Subtitle System
+- **Broad Format Support** — built-in HDrezka subtitles, external `SRT`, `VTT`, `ASS`, and `SSA` files, plus season `ZIP` archives with automatic episode matching (`SxxEyy`).
+- **Online & Local Sources** — integrated search via **OpenSubtitles.com** and **SubDL**, as well as instant subtitle upload from your phone or PC over local Wi-Fi.
+- **On-the-Fly Adjustments** — `Windows-1251` encoding detection, live delay offset from the remote, FPS drift correction, and **dual subtitles** in two languages simultaneously.
+- **Per-Episode Memory** — remembers your chosen subtitle track and timing offset for every episode.
+
+### Local LAN Bridge (QR Code & PC Web Form)
+Works completely inside your home Wi-Fi network with no external servers or extra accounts — scan the QR code with your phone or open the short local address with a one-time 6-digit PIN on your PC:
+- **Easy Sign-In Setup** — send your username and mirror address without typing on a TV remote (passwords are entered directly on the TV).
+- **Instant Subtitle Upload** — push subtitle files or season ZIP archives straight into the active player.
+- **Continue on TV (Handoff)** — send a link and exact timestamp from your browser to the TV and resume right where you left off.
+
+### Profiles, Privacy & Security
+- **Local Profiles & Kids Mode** — switch between Main and Kids profiles with age/genre content filtering and PIN protection with brute-force lockout.
+- **Incognito Mode** — watch without saving local history, search queries, playback timestamps, or server-side progress.
+- **Spoiler Shield** — optionally hide episode descriptions.
+- **Hardware-Backed Security** — session cookies, subtitle API keys, and Kids PIN hashes are encrypted using **Android Keystore**, with Android cloud backup disabled.
+
+### In-App Updates
+- Built-in update checker powered by [GitHub Releases](https://github.com/denis-ershov/HDrezka-Air/releases) with automatic ABI matching (`arm64-v8a`, `armeabi-v7a`, or `universal`) and `SHA-256` integrity verification.
+
+## Download
+
+Prebuilt APK packages are available on the [Releases](https://github.com/denis-ershov/HDrezka-Air/releases) page:
+- **`arm64-v8a`** — for most modern Android phones, Android TVs, and 64-bit TV boxes.
+- **`armeabi-v7a`** — for 32-bit smart TVs and older Android TV boxes.
+- **`universal`** — works on both architectures if you are unsure which one your device uses.
+
+## License
+
+Licensed under the **MIT License** (see [LICENSE](LICENSE)).  
+Based on a fork of [Lumen](https://github.com/falcofemoralis/lumen).

@@ -136,7 +136,7 @@ export const defaultConfig: DeviceConfigType = {
   playerStopPlayOnButtonTV: false,
   playerStopPlayShowInterfaceTV: true,
   playerBufferTimeSetting: undefined,
-  playerBackBufferTimeSetting: 30,
+  playerBackBufferTimeSetting: -1,
   sortVoicesByRating: false,
   checkForUpdates: true,
   strictConnectionCheck: true,

@@ -5,8 +5,11 @@ import {
 import { useFocusEffect, useNavigation } from '@react-navigation/native';
 import { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { isKidsFilmAllowed } from 'Air/ux/uxHelpers';
+import { getAirUxSettings, useAirUxSettings } from 'Air/ux/uxSettingsStore';
 import { PlayerVideoSelectorRef } from 'Component/PlayerVideoSelector/PlayerVideoSelector.container';
 import { ThemedOverlayRef } from 'Component/ThemedOverlay/ThemedOverlay.type';
+import { ThemedText } from 'Component/ThemedText';
 import { useConfigContext } from 'Context/ConfigContext';
 import { useServiceContext } from 'Context/ServiceContext';
 import { useLocalBookmarks } from 'Hooks/useLocalLibrary';
@@ -18,7 +21,7 @@ import {
   useMemo,
   useRef,
 } from 'react';
-import { BackHandler, Share } from 'react-native';
+import { Alert, BackHandler, Share } from 'react-native';
 import NotificationStore from 'Store/Notification.store';
 import RouterStore from 'Store/Router.store';
 import { DownloadLinkInterface } from 'Type/DownloadLink.interface';
@@ -45,7 +48,14 @@ import { MINIMUM_SCHEDULE_ITEMS } from './FilmScreen.config';
 import { FilmScreenContainerProps } from './FilmScreen.type';
 
 export function FilmScreenContainer({ route }: FilmScreenContainerProps) {
-  const { link: linkArg, thumbnailPoster } = (route.params ?? {}) as { link: string, thumbnailPoster?: string };
+  const { link: linkArg, thumbnailPoster, handoff } = (route.params ?? {}) as {
+    link: string;
+    thumbnailPoster?: string;
+    handoff?: { positionSec: number; season?: string; episode?: string };
+  };
+  const { kidsMode } = useAirUxSettings();
+  const prompted = useRef<typeof handoff>(undefined);
+  const position = useRef<number | undefined>(undefined);
   const {
     isTV,
     downloadsPath,
@@ -150,7 +160,7 @@ export function FilmScreenContainer({ route }: FilmScreenContainerProps) {
 
   const filmQueryKey = useMemo(() => queryKeys.film(link), [link]);
 
-  const { data: film = null } = useQuery({
+  const { data: loaded = null } = useQuery({
     queryKey: filmQueryKey,
     enabled: !!link,
     queryFn: async () => {
@@ -168,6 +178,9 @@ export function FilmScreenContainer({ route }: FilmScreenContainerProps) {
       return loadedFilm;
     },
   });
+
+  const restricted = !!loaded && kidsMode && !isKidsFilmAllowed(loaded);
+  const film = restricted ? null : loaded;
 
   // updates the cached film in place so mutation handlers stay the single source of truth
   const updateFilm = useCallback(
@@ -190,13 +203,18 @@ export function FilmScreenContainer({ route }: FilmScreenContainerProps) {
   }, [film, isLocalLibrary, localBookmarks]);
 
   const handleVideoSelect = (video: FilmVideoInterface, voice: FilmVoiceInterface, quality?: string) => {
+    if (!film || !navigation.isFocused() || (getAirUxSettings().kidsMode && !isKidsFilmAllowed(film))) {
+      return;
+    }
     RouterStore.pushData(PLAYER_SCREEN, {
+      initialPosition: position.current,
       video,
       film,
       voice,
       quality,
     });
 
+    position.current = undefined;
     navigate(PLAYER_SCREEN);
 
     playerVideoSelectorOverlayRef.current?.close();
@@ -215,6 +233,7 @@ export function FilmScreenContainer({ route }: FilmScreenContainerProps) {
       return;
     }
 
+    position.current = undefined;
     const { voices } = film;
 
     if (voices.length <= 0) {
@@ -640,11 +659,49 @@ export function FilmScreenContainer({ route }: FilmScreenContainerProps) {
     },
   });
 
+  useFocusEffect(useCallback(() => {
+    if (!film || !handoff || prompted.current === handoff || !Number.isFinite(handoff.positionSec)
+        || handoff.positionSec < 0 || handoff.positionSec > 86400) {
+      return;
+    }
+    prompted.current = handoff;
+    position.current = undefined;
+    const seconds = Math.floor(handoff.positionSec);
+    const time = [Math.floor(seconds / 3600), Math.floor(seconds / 60) % 60, seconds % 60]
+      .map((part) => String(part).padStart(2, '0')).join(':');
+    const voice = film.voices.find((item) => item.id === film.lastVoiceId)
+      ?? film.voices.find((item) => item.isActive) ?? film.voices[0];
+    const chooseEpisode = film.hasSeasons && (!handoff.season || !handoff.episode);
+
+    Alert.alert(t('Resume on TV'), chooseEpisode
+      ? t('Select the episode for {{time}}', { time })
+      : t('Resume at {{time}}?', { time }), [
+      { text: t('Open film only'), style: 'cancel' },
+      {
+        text: t('Resume at supplied time'),
+        onPress: () => {
+          if (!navigation.isFocused() || !voice || prompted.current !== handoff) {
+            return;
+          }
+          position.current = handoff.positionSec;
+          if (chooseEpisode) {
+            playerVideoSelectorOverlayRef.current?.open();
+
+            return;
+          }
+
+          resumeVoice({ voice, lastSeasonId: handoff.season, lastEpisodeId: handoff.episode });
+        },
+      },
+    ]);
+  }, [film, handoff, navigation, resumeVoice]));
+
   const continueWatching = () => {
     if (!film) {
       return;
     }
 
+    position.current = undefined;
     const savedTime = getSavedTime(film);
 
     // If no saved time, just play from the beginning
@@ -740,6 +797,10 @@ export function FilmScreenContainer({ route }: FilmScreenContainerProps) {
     shouldDisplayContinueWatching,
     continueWatching,
   };
+
+  if (restricted) {
+    return <ThemedText>{ t('Restricted in kids mode') }</ThemedText>;
+  }
 
   return isTV ? <FilmScreenComponentTV { ...containerProps } /> : <FilmScreenComponent { ...containerProps } />;
 }

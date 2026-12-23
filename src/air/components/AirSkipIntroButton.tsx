@@ -1,5 +1,6 @@
 import { shouldShowSkipIntro, useAirUxSettings } from 'Air/ux/uxSettingsStore';
 import { ThemedButton } from 'Component/ThemedButton';
+import { usePlayerProgressContext } from 'Context/PlayerProgressContext';
 import { useThemedStyles } from 'Hooks/useThemedStyles';
 import FastForward from 'lucide-react-native/icons/fast-forward';
 import { memo } from 'react';
@@ -7,9 +8,7 @@ import { View } from 'react-native';
 import { Theme, ThemedStyles } from 'Theme/types';
 
 export interface AirSkipIntroButtonProps {
-  currentTimeSec: number;
-  durationSec: number;
-  onSkip: (targetSec: number) => void;
+  onSkipSeconds: (seconds: number) => void;
 }
 
 const componentStyles = ({ scale }: Theme) => ({
@@ -26,15 +25,17 @@ const componentStyles = ({ scale }: Theme) => ({
 } satisfies ThemedStyles);
 
 /**
- * Кнопка «Пропустить заставку» в плеере HDrezka Air (Этап 5).
+ * Кнопка «Пропустить заставку» в плеере HDrezka Air.
+ * Подписана напрямую на `PlayerProgressContext` (без polling-таймеров в плеере).
  */
 export const AirSkipIntroButton = memo(({
-  currentTimeSec,
-  durationSec,
-  onSkip,
+  onSkipSeconds,
 }: AirSkipIntroButtonProps) => {
   const styles = useThemedStyles(componentStyles);
   const { skipIntroEnabled, skipIntroSeconds } = useAirUxSettings();
+  const { progressStatus } = usePlayerProgressContext();
+  const currentTimeSec = progressStatus.currentTimeSec ?? 0;
+  const durationSec = progressStatus.durationSec ?? 0;
 
   if (!shouldShowSkipIntro(currentTimeSec, durationSec, skipIntroEnabled, skipIntroSeconds)) {
     return null;
@@ -46,7 +47,7 @@ export const AirSkipIntroButton = memo(({
         title={ `Пропустить заставку (+${skipIntroSeconds}с)` }
         IconComponent={ FastForward }
         style={ styles.button }
-        onPress={ () => onSkip(currentTimeSec + skipIntroSeconds) }
+        onPress={ () => onSkipSeconds(skipIntroSeconds) }
       />
     </View>
   );

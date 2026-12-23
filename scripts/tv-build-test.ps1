@@ -79,7 +79,7 @@ if (-not $SkipBuild) {
   $needsPrebuild = $Prebuild -or -not (Test-Path (Join-Path $ProjectRoot "android\gradlew.bat"))
   if (-not $needsPrebuild -and (Test-Path $gradleFile)) {
     $gradleText = Get-Content $gradleFile -Raw
-    if ($gradleText -notmatch "versionName\s+[`"']$([regex]::Escape($appVer))[`"']") {
+    if ($gradleText -notmatch 'def unusedAbis' -or $gradleText -notmatch "versionName\s+[`"']$([regex]::Escape($appVer))[`"']") {
       Write-Host "=== Native versionName out of sync with app.json ($appVer), running prebuild ==="
       $needsPrebuild = $true
     }
@@ -95,7 +95,7 @@ if (-not $SkipBuild) {
   Push-Location (Join-Path $ProjectRoot "android")
   try {
     $env:GRADLE_OPTS = "-Xmx4096m -XX:MaxMetaspaceSize=1024m"
-    .\gradlew.bat assembleRelease "-PreactNativeArchitectures=armeabi-v7a,arm64-v8a" --max-workers=2
+    .\gradlew.bat assembleRelease "-PreactNativeArchitectures=armeabi-v7a,arm64-v8a" "-PuniversalApk=true" --max-workers=2
     if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
   } finally {
     Pop-Location
@@ -104,13 +104,33 @@ if (-not $SkipBuild) {
   $outDir = Join-Path $ProjectRoot "dist"
   New-Item -ItemType Directory -Force -Path $outDir | Out-Null
   $ver = (Get-Content (Join-Path $ProjectRoot "app.json") -Raw | ConvertFrom-Json).version
-  foreach ($abi in @("arm64-v8a", "armeabi-v7a")) {
+  foreach ($abi in @("arm64-v8a", "armeabi-v7a", "universal")) {
     $built = Join-Path $ProjectRoot "android\app\build\outputs\apk\release\app-$abi-release.apk"
-    if (Test-Path $built) {
-      $dst = Join-Path $outDir "hdrezka-air-$ver-$abi.apk"
-      Copy-Item $built $dst -Force
-      Write-Host "=== Exported APK: $dst ($([math]::Round((Get-Item $dst).Length / 1MB, 2)) MB) ==="
+    if (-not (Test-Path -LiteralPath $built -PathType Leaf)) {
+      throw "Отсутствует обязательный APK для $abi"
     }
+    if ($abi -eq "universal") {
+      Add-Type -AssemblyName System.IO.Compression.FileSystem
+      $archive = [IO.Compression.ZipFile]::OpenRead($built)
+      try {
+        $libs = $archive.Entries.FullName | Where-Object { $_ -like "lib/*/*.so" }
+        if ($libs -match '^lib/(?!arm64-v8a/|armeabi-v7a/)') {
+          throw "Universal APK содержит непредусмотренную архитектуру"
+        }
+        foreach ($arch in @("arm64-v8a", "armeabi-v7a")) {
+          foreach ($lib in @("appmodules", "ReactNativeVideo", "reactnative", "hermesvm")) {
+            if ($libs -cnotcontains "lib/$arch/lib$lib.so") {
+              throw "В Universal APK отсутствует lib/$arch/lib$lib.so"
+            }
+          }
+        }
+      } finally {
+        $archive.Dispose()
+      }
+    }
+    $dst = Join-Path $outDir "hdrezka-air-$ver-$abi.apk"
+    Copy-Item $built $dst -Force
+    Write-Host "=== Exported APK: $dst ($([math]::Round((Get-Item $dst).Length / 1MB, 2)) MB) ==="
   }
 }
 

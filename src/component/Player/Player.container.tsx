@@ -3,6 +3,11 @@ import { useNavigation } from '@react-navigation/native';
 import { airCdnFailover } from 'Air/network/cdnFailover';
 import { usePerformanceSettings } from 'Air/performance/usePerformanceSettings';
 import { buildAdaptiveBufferConfig } from 'Air/player/bufferConfig';
+import {
+  canPersistLocalHistory,
+  canPersistPlaybackTime,
+  canPersistServerWatch,
+} from 'Air/privacy/privacyPolicy';
 import { getAirUxSettings } from 'Air/ux/uxSettingsStore';
 import { PlayerVideoSelectorRef } from 'Component/PlayerVideoSelector/PlayerVideoSelector.container';
 import { DropdownItem } from 'Component/ThemedDropdown/ThemedDropdown.type';
@@ -96,6 +101,7 @@ export function PlayerContainer({
   voice,
   isOffline,
   quality: qualityProp,
+  initialPosition,
 }: PlayerContainerProps) {
   const {
     isTV,
@@ -221,7 +227,7 @@ export function PlayerContainer({
   // start here, episode/voice change in changePlayerVideo (props are stable for
   // the lifetime of a player session, and the upsert dedupes by film id)
   useEffect(() => {
-    if (isLocalLibrary && !isOffline && !getAirUxSettings().incognitoMode) {
+    if (isLocalLibrary && !isOffline && canPersistLocalHistory(getAirUxSettings())) {
       upsertLocalHistoryItem(film, voice);
     }
   }, [film, voice, isOffline, isLocalLibrary]);
@@ -326,6 +332,26 @@ export function PlayerContainer({
    * later source switch restores its own position, so this only ever runs for
    * the first one.
    */
+  const pendingWatch = useRef(Promise.resolve());
+  const saveAccountPosition = useCallback((item: FilmVoiceInterface, seconds: number) => {
+    if (!isSignedIn || isLocalLibrary || isOffline || !Number.isFinite(seconds)
+        || !canPersistServerWatch(getAirUxSettings())) {
+      return;
+    }
+
+    // Снимок озвучки сохраняет номер серии до изменения состояния плеера.
+    const snapshot = { ...item };
+    const provider = currentService.getProvider();
+    pendingWatch.current = pendingWatch.current.then(async () => {
+      if (currentService.getProvider() === provider && canPersistServerWatch(getAirUxSettings())) {
+        await currentService.saveWatch(film, snapshot, Math.max(1, seconds));
+      }
+    }).catch(() => {
+      NotificationStore.displayMessage(t('Unable to save progress'));
+    });
+  }, [currentService, film, isLocalLibrary, isOffline, isSignedIn]);
+
+  const pendingPosition = useRef(initialPosition);
   const startPlayback = useCallback(() => {
     if (startedPlayerRef.current === player) {
       return;
@@ -336,16 +362,23 @@ export function PlayerContainer({
     const savedTime = getSavedTime(film);
     // a player built to replace one that was already playing starts from where
     // that one got to, which the stored position is usually behind
-    const time = Math.max(getVideoTime(selectedVoice, savedTime), lastPositionRef.current);
+    const requested = pendingPosition.current;
+    pendingPosition.current = undefined;
+    const time = requested === undefined
+      ? Math.max(getVideoTime(selectedVoice, savedTime), lastPositionRef.current)
+      : player.duration > 0 ? Math.min(requested, Math.max(0, player.duration - 1)) : requested;
 
     if (time > 0) {
       applyPlayerTime(player, time);
     }
 
     player.play();
+    saveAccountPosition(selectedVoice, time);
 
-    initFirestoreSavedTime(player, savedTime);
-  }, [player, film, selectedVoice, initFirestoreSavedTime]);
+    if (requested === undefined) {
+      initFirestoreSavedTime(player, savedTime);
+    }
+  }, [player, film, selectedVoice, initFirestoreSavedTime, saveAccountPosition]);
 
   // ready is normally announced through onLoad...
   useEvent(player, 'onLoad', startPlayback);
@@ -389,7 +422,7 @@ export function PlayerContainer({
       return;
     }
 
-    if (getAirUxSettings().incognitoMode) {
+    if (!canPersistPlaybackTime(getAirUxSettings())) {
       return;
     }
 
@@ -443,7 +476,10 @@ export function PlayerContainer({
 
   const handleBack = useCallback(() => {
     updateTime();
-  }, [updateTime]);
+    if (player.currentTime >= MIN_SAVED_TIME) {
+      saveAccountPosition(selectedVoice, player.currentTime);
+    }
+  }, [player, saveAccountPosition, selectedVoice, updateTime]);
 
   const pausePlayback = useCallback(() => {
     if (!player.isPlaying) {
@@ -451,8 +487,8 @@ export function PlayerContainer({
     }
 
     player.pause();
-    updateTime();
-  }, [player, updateTime]);
+    handleBack();
+  }, [handleBack, player]);
 
   /**
    * Subtitles are handed to the native player as external tracks, so ExoPlayer
@@ -586,15 +622,24 @@ export function PlayerContainer({
     // read before anything else touches the player - the source is about to be replaced
     const carriedTime = getCarriedTime(newVoice);
 
+    if (cdnRetryTimerRef.current) {
+      clearTimeout(cdnRetryTimerRef.current);
+      cdnRetryTimerRef.current = null;
+    }
+    cdnRetryAttemptRef.current = 0;
+
+    const privacy = getAirUxSettings();
+    const previousTime = player.currentTime ?? 0;
+
     if (isLocalLibrary) {
-      if (!isOffline) {
+      if (!isOffline && canPersistLocalHistory(privacy)) {
         upsertLocalHistoryItem(film, newVoice);
       }
-    } else if (isSignedIn) {
-      currentService.saveWatch(film, newVoice)
-        .catch((error) => {
-          NotificationStore.displayError(error as Error);
-        });
+    } else {
+      if (previousTime > MIN_SAVED_TIME && selectedVoice !== newVoice) {
+        saveAccountPosition(selectedVoice, previousTime);
+      }
+      saveAccountPosition(newVoice, carriedTime ?? getVideoTime(newVoice, getSavedTime(film)));
     }
 
     updateTime();
@@ -923,7 +968,7 @@ export function PlayerContainer({
 
     if (newPlaying) {
       player.pause();
-      updateTime();
+      handleBack();
     } else {
       player.play();
     }

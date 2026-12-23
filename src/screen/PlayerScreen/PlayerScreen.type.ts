@@ -8,4 +8,5 @@ export interface PlayerScreenComponentProps {
   voice: FilmVoiceInterface;
   isOffline: boolean;
   quality?: string;
+  initialPosition?: number;
 }

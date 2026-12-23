@@ -65,6 +65,8 @@ export const PlayerProgressProvider = ({ children }: { children: ReactNode }) =>
         remainingTime: convertSecondsToTime(remainingSeconds),
         bufferedTime: bufferedPosition > currentTime ? convertSecondsToTime(bufferedPosition - currentTime) : '0',
         endDate: Date.now() + remainingRealSeconds * 1000,
+        currentTimeSec: currentTime,
+        durationSec: duration,
       });
     },
     []

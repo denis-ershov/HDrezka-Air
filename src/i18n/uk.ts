@@ -2,6 +2,17 @@ import { Translations } from './en';
 
 /* eslint-disable max-len */
 const uk: Translations = {
+  'Restricted in kids mode': 'Недоступно в дитячому профілі',
+  'No suitable films in this section': 'У цьому розділі немає фільмів для дитячого профілю',
+  'Secure storage unavailable': 'Не вдалося отримати доступ до захищеного сховища. Повторіть після перезапуску застосунку.',
+  'Enter 4 to 6 digits': 'Введіть від 4 до 6 цифр',
+  'Invalid film link or time': 'Перевірте посилання на фільм і час перегляду',
+  'Resume on TV': 'Продовжити на ТБ',
+  'Resume at {{time}}?': 'Почати з позначки {{time}}?',
+  'Select the episode for {{time}}': 'Виберіть серію для переходу до позначки {{time}}',
+  'Resume at supplied time': 'Продовжити з цієї позначки',
+  'Open film only': 'Лише відкрити картку',
+  'Unable to save progress': 'Не вдалося зберегти позицію перегляду на сервері',
   'Language': 'Мова',
   'Interface language': 'Мова інтерфейсу',
   'Home': 'Головна',

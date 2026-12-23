@@ -1,3 +1,4 @@
+import { hashKidsPin, verifyKidsPin } from 'Air/privacy/privacyPolicy';
 import { useEffect, useState } from 'react';
 import { storage } from 'Util/Storage';
 
@@ -26,7 +27,8 @@ export interface AirHomeSectionConfig {
 export interface AirUxSettings {
   incognitoMode: boolean;
   kidsMode: boolean;
-  kidsPin: string;
+  kidsPinHash: string;
+  pinUnavailable: boolean;
   spoilerShield: boolean;
   skipIntroEnabled: boolean;
   skipIntroSeconds: number;
@@ -38,6 +40,7 @@ export interface AirUxSettings {
 }
 
 const UX_SETTINGS_KEY = 'air_ux_settings_v1';
+const KIDS_PIN_HASH_KEY = 'air_kids_pin_hash_v1';
 
 export const DEFAULT_PROFILES: AirLocalProfile[] = [
   { id: 'main', name: 'Основной', isKids: false, accentColor: '#fb531e' },
@@ -55,7 +58,8 @@ export const DEFAULT_HOME_SECTIONS: AirHomeSectionConfig[] = [
 export const DEFAULT_UX_SETTINGS: AirUxSettings = {
   incognitoMode: false,
   kidsMode: false,
-  kidsPin: '0000',
+  kidsPinHash: '',
+  pinUnavailable: false,
   spoilerShield: false,
   skipIntroEnabled: true,
   skipIntroSeconds: 85,
@@ -73,29 +77,58 @@ function emitChange(): void {
   listeners.forEach((fn) => fn());
 }
 
+function persistSettings(settings: AirUxSettings): boolean {
+  const data = { ...settings, kidsPinHash: undefined, kidsPin: undefined, pinUnavailable: undefined };
+
+  return storage.getMiscStorage().saveString(UX_SETTINGS_KEY, JSON.stringify(data));
+}
+
 export function getAirUxSettings(): AirUxSettings {
   try {
     const raw = storage.getMiscStorage().loadString(UX_SETTINGS_KEY);
-    const saved = raw ? (JSON.parse(raw) as Partial<AirUxSettings>) : null;
+    const saved = raw ? (JSON.parse(raw) as Partial<AirUxSettings> & { kidsPin?: string }) : {};
+    const settings = { ...DEFAULT_UX_SETTINGS, ...saved, kidsPinHash: '' };
 
-    return {
-      ...DEFAULT_UX_SETTINGS,
-      ...(saved ?? {}),
-    };
+    // Удаляем устаревшие копии PIN из обычных настроек только после переноса.
+    let hash = storage.readSecret(KIDS_PIN_HASH_KEY);
+    if (hash !== undefined && (saved.kidsPinHash || 'kidsPin' in saved)) {
+      const legacy = saved.kidsPinHash || (typeof saved.kidsPin === 'string' ? hashKidsPin(saved.kidsPin) : '');
+      if (hash === null && legacy && !setVerifiedHash(legacy)) {
+        return { ...settings, kidsMode: true, pinUnavailable: true };
+      }
+      hash = hash ?? legacy;
+      persistSettings(settings);
+    }
+
+    return { ...settings, kidsPinHash: hash ?? '', pinUnavailable: hash === undefined };
   } catch {
-    return DEFAULT_UX_SETTINGS;
+    return { ...DEFAULT_UX_SETTINGS, kidsMode: true, incognitoMode: true, pinUnavailable: true };
+  }
+}
+
+function setVerifiedHash(hash: string): boolean {
+  return storage.getSecureStorage().saveString(KIDS_PIN_HASH_KEY, hash)
+    && storage.readSecret(KIDS_PIN_HASH_KEY) === hash;
+}
+
+export function setAirKidsPin(newPin: string): boolean {
+  try {
+    if (!setVerifiedHash(hashKidsPin(newPin))) {
+      return false;
+    }
+    emitChange();
+
+    return true;
+  } catch {
+    return false;
   }
 }
 
 export function updateAirUxSettings(patch: Partial<AirUxSettings>): AirUxSettings {
-  const next: AirUxSettings = {
-    ...getAirUxSettings(),
-    ...patch,
-  };
-  try {
-    storage.getMiscStorage().saveString(UX_SETTINGS_KEY, JSON.stringify(next));
-  } catch {
-    // ignore storage errors in non-native environments
+  const current = getAirUxSettings();
+  const next = { ...current, ...patch };
+  if (!persistSettings(next)) {
+    return current;
   }
   emitChange();
 
@@ -127,16 +160,22 @@ export function selectAirLocalProfile(profileId: string, pinAttempt?: string): b
     return false;
   }
 
-  if (current.kidsMode && !target.isKids && current.kidsPin && pinAttempt !== current.kidsPin) {
+  if (current.kidsMode && !target.isKids && current.pinUnavailable) {
     return false;
   }
 
-  updateAirUxSettings({
+  if (current.kidsMode && !target.isKids && current.kidsPinHash) {
+    if (!verifyKidsPin(pinAttempt ?? '', current.kidsPinHash)) {
+      return false;
+    }
+  }
+
+  const selected = updateAirUxSettings({
     activeProfileId: target.id,
     kidsMode: target.isKids,
   });
 
-  return true;
+  return selected.activeProfileId === target.id && selected.kidsMode === target.isKids;
 }
 
 /**

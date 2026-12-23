@@ -1,5 +1,7 @@
 import { useNavigation } from '@react-navigation/native';
 import { keepPreviousData, useQuery } from '@tanstack/react-query';
+import { canPersistSearchHistory } from 'Air/privacy/privacyPolicy';
+import { getAirUxSettings } from 'Air/ux/uxSettingsStore';
 import { useFilmPager } from 'Component/FilmPager/useFilmPager';
 import { ThemedOverlayRef } from 'Component/ThemedOverlay/ThemedOverlay.type';
 import { useIsTV } from 'Context/ConfigContext';
@@ -105,6 +107,10 @@ export function SearchScreenContainer() {
   const suggestions = suggestionQuery ? remoteSuggestions ?? userSuggestions : userSuggestions;
 
   const updateUserSuggestions = (q: string) => {
+    if (!canPersistSearchHistory(getAirUxSettings())) {
+      return;
+    }
+
     const newArray = [q, ...loadUserSuggestions()];
     const mArray = new Set(newArray);
     const uniqueArray = [...mArray];

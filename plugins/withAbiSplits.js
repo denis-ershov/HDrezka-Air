@@ -25,7 +25,7 @@ const DEFAULT_ABIS = ['armeabi-v7a', 'arm64-v8a'];
 
 const withAbiSplits = (
   config,
-  { abis = DEFAULT_ABIS, universalApk = false } = {}
+  { abis = DEFAULT_ABIS, universalApk = true } = {}
 ) => withAppBuildGradle(config, (modConfig) => {
   if (modConfig.modResults.language !== 'groovy') {
     throw new Error(
@@ -33,10 +33,16 @@ const withAbiSplits = (
     );
   }
 
-  const contents = modConfig.modResults.contents;
+  let contents = modConfig.modResults.contents;
 
+  // При повторном prebuild заменяем только собственный сгенерированный блок.
   if (contents.includes(GENERATED_MARKER)) {
-    return modConfig;
+    const generated = /^    \/\/ @generated withAbiSplits\r?\n[\s\S]*?^    \/\/ @end withAbiSplits\r?\n(?:\r?\n)?/m;
+    const legacyGenerated = /^    \/\/ @generated withAbiSplits\r?\n(?:    def airAbis[\s\S]*?^    }\r?\n)?    splits \{\r?\n[\s\S]*?^    }\r?\n(?:\r?\n)?/m;
+    contents = contents.replace(generated, '').replace(legacyGenerated, '');
+    if (contents.includes(GENERATED_MARKER)) {
+      throw new Error('Не удалось безопасно обновить блок ABI в build.gradle.');
+    }
   }
 
   // The root-level `android {` block - anchored to the start of a line so it
@@ -50,14 +56,27 @@ const withAbiSplits = (
   const defaultAbisCsv = abis.join(',');
   const splits = [
     `    ${GENERATED_MARKER}`,
+    `    def airAbis = (project.findProperty('reactNativeArchitectures') ?: '${defaultAbisCsv}').toString().split(',')*.trim()`,
+    "    def unusedAbis = ['arm64-v8a', 'armeabi-v7a', 'x86', 'x86_64'] - airAbis",
+    '    tasks.configureEach { task ->',
+    "        if (task.name ==~ /merge.*NativeLibs/) {",
+    '            task.doLast {',
+    '                def outDir = task.outputDir.get().asFile',
+    '                unusedAbis.each { abi ->',
+    '                    project.delete(new File(outDir, "lib/${abi}"))',
+    '                }',
+    '            }',
+    '        }',
+    '    }',
     '    splits {',
     '        abi {',
     '            enable true',
     '            reset()',
-    `            include(*((project.findProperty('reactNativeArchitectures') ?: '${defaultAbisCsv}').toString().split(',')*.trim()))`,
-    `            universalApk ${universalApk}`,
+    '            include(*airAbis)',
+    `            universalApk((project.findProperty('universalApk') ?: '${universalApk}').toString().toBoolean())`,
     '        }',
     '    }',
+    '    // @end withAbiSplits',
     '',
   ].join('\n');
 

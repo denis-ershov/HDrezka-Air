@@ -59,7 +59,7 @@ switch ($Action) {
       Push-Location (Join-Path $ProjectRoot "android")
       try {
         $env:GRADLE_OPTS = "-Xmx4096m -XX:MaxMetaspaceSize=1024m"
-        .\gradlew.bat assembleRelease "-PreactNativeArchitectures=x86_64" --max-workers=2
+        .\gradlew.bat assembleRelease "-PreactNativeArchitectures=x86_64" "-PuniversalApk=false" --max-workers=2
         if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
       } finally {
         Pop-Location

@@ -1,4 +1,48 @@
+import { getAirStorageEncryptionKey } from 'Modules/air-lan-bridge';
+import { Platform } from 'react-native';
 import { createMMKV, MMKV } from 'react-native-mmkv';
+
+/**
+ * Fail-closed хранилище в памяти: используется ТОЛЬКО при отказе Android Keystore,
+ * чтобы секреты (API-ключи, хэш PIN) никогда не записывались на диск в открытом виде.
+ */
+class FailClosedMemoryStore {
+  private readonly mem = new Map<string, string>();
+  readonly isFailClosed = true;
+
+  loadString(key: string): string | null {
+    return this.mem.get(key) ?? null;
+  }
+
+  saveString(_key: string, _value: string): boolean {
+    // Запрет постоянного сохранения секретов без аппаратного шифрования Keystore
+    return false;
+  }
+
+  load<T>(key: string): T | null {
+    const raw = this.mem.get(key);
+    if (!raw) {
+      return null;
+    }
+    try {
+      return JSON.parse(raw) as T;
+    } catch {
+      return null;
+    }
+  }
+
+  save(_key: string, _value: unknown): boolean {
+    return false;
+  }
+
+  remove(key: string): void {
+    this.mem.delete(key);
+  }
+
+  clear(): void {
+    this.mem.clear();
+  }
+}
 
 class StorageWrapper {
   private mmkvStorage: MMKV;
@@ -65,9 +109,7 @@ class StorageWrapper {
    */
   save(key: string, value: unknown): boolean {
     try {
-      this.saveString(key, JSON.stringify(value));
-
-      return true;
+      return this.saveString(key, JSON.stringify(value));
     } catch {
       return false;
     }
@@ -96,12 +138,22 @@ class StorageWrapper {
 
 class Storage {
   private configStorage: StorageWrapper|null = null;
-  private cookiesStorage: StorageWrapper|null = null;
+  private cookiesStorage: StorageWrapper | FailClosedMemoryStore | null = null;
+  private secureStorage: StorageWrapper | FailClosedMemoryStore | null = null;
   private playerStorage: StorageWrapper|null = null;
   private miscStorage: StorageWrapper|null = null;
   private downloadsStorage: StorageWrapper|null = null;
   private localLibraryStorage: StorageWrapper|null = null;
   private commentsStorage: StorageWrapper|null = null;
+
+  private acquireEncryptionKeyWithRetry(): string | undefined {
+    const first = getAirStorageEncryptionKey();
+    if (first) {
+      return first;
+    }
+
+    return getAirStorageEncryptionKey();
+  }
 
   getConfigStorage() {
     if (!this.configStorage) {
@@ -113,10 +165,88 @@ class Storage {
 
   getCookiesStorage() {
     if (!this.cookiesStorage) {
-      this.cookiesStorage = new StorageWrapper(createMMKV({ id: 'cookies' }));
+      const encryptionKey = this.acquireEncryptionKeyWithRetry();
+      if (encryptionKey) {
+        let encrypted: MMKV;
+        try {
+          encrypted = createMMKV({ id: 'cookies_enc', encryptionKey });
+        } catch {
+          this.cookiesStorage = new FailClosedMemoryStore();
+
+          return this.cookiesStorage;
+        }
+        // Бесшовная одноразовая миграция сессии со старого незашифрованного MMKV ('cookies').
+        // Старое хранилище очищается ТОЛЬКО после подтверждённой записи всех ключей.
+        try {
+          const legacy = createMMKV({ id: 'cookies' });
+          const legacyKeys = legacy.getAllKeys();
+          if (legacyKeys.length > 0) {
+            let allMigrated = true;
+            for (const key of legacyKeys) {
+              if (!encrypted.contains(key)) {
+                const value = legacy.getString(key);
+                if (value !== undefined) {
+                  encrypted.set(key, value);
+                  if (encrypted.getString(key) !== value) {
+                    allMigrated = false;
+                  }
+                }
+              }
+            }
+            if (allMigrated) {
+              legacy.clearAll();
+            }
+          }
+        } catch {
+          // Сохраняем исходные данные в legacy при ошибке миграции
+        }
+        this.cookiesStorage = new StorageWrapper(encrypted);
+      } else {
+        this.cookiesStorage = new FailClosedMemoryStore();
+      }
     }
 
     return this.cookiesStorage;
+  }
+
+  getSecureStorage(): StorageWrapper | FailClosedMemoryStore {
+    if (!this.secureStorage) {
+      const encryptionKey = this.acquireEncryptionKeyWithRetry();
+      if (encryptionKey) {
+        try {
+          this.secureStorage = new StorageWrapper(createMMKV({ id: 'air_secure', encryptionKey }));
+        } catch {
+          this.secureStorage = new FailClosedMemoryStore();
+        }
+      } else if (Platform.OS === 'android') {
+        // Fail-closed: на Android без ключа Keystore секреты не пишутся на диск в открытом виде
+        this.secureStorage = new FailClosedMemoryStore();
+      } else {
+        this.secureStorage = new StorageWrapper(createMMKV({ id: 'air_secure' }));
+      }
+    }
+
+    return this.secureStorage;
+  }
+
+  // null означает отсутствие значения, undefined — ошибку доступа.
+  readSecret(key: string): string | null | undefined {
+    const store = this.getSecureStorage();
+    if (store instanceof FailClosedMemoryStore) {
+      return undefined;
+    }
+
+    try {
+      return store.getMMKVInstance().getString(key) ?? null;
+    } catch {
+      return undefined;
+    }
+  }
+
+  isSecureStorageAvailable(): boolean {
+    const store = this.getSecureStorage();
+
+    return !(store instanceof FailClosedMemoryStore);
   }
 
   getPlayerStorage() {

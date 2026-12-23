@@ -1,5 +1,7 @@
 import { collection, CollectionReference, getFirestore } from '@react-native-firebase/firestore';
 import { useMutation } from '@tanstack/react-query';
+import { canPersistPlaybackTime } from 'Air/privacy/privacyPolicy';
+import { getAirUxSettings } from 'Air/ux/uxSettingsStore';
 import { FIRESTORE_DB } from 'Component/Player/Player.config';
 import { FirestoreDocument, SavedTime } from 'Component/Player/Player.type';
 import { ThemedOverlayRef } from 'Component/ThemedOverlay/ThemedOverlay.type';
@@ -127,7 +129,9 @@ export const PlayerVideoSelectorContainer = forwardRef<PlayerVideoSelectorRef, P
 
         if (combinedSavedTime) {
           setSavedTime(combinedSavedTime);
-          setSavedTimeStorage(combinedSavedTime, film);
+          if (canPersistPlaybackTime(getAirUxSettings())) {
+            setSavedTimeStorage(combinedSavedTime, film);
+          }
         }
       }
     };
@@ -190,13 +194,6 @@ export const PlayerVideoSelectorContainer = forwardRef<PlayerVideoSelectorRef, P
         qualityOverlayRef.current?.open();
 
         return;
-      }
-
-      if (isSignedIn && !isOffline && !isLocalLibrary) {
-        currentService.saveWatch(film, voice)
-          .catch((error) => {
-            NotificationStore.displayError(error as Error);
-          });
       }
 
       if (playerAskQuality) {

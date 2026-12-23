@@ -36,7 +36,14 @@ export const componentStyles = ({ scale, colors, text }: Theme) => ({
     width: '100%',
     margin: scale(8),
   },
+  modalCentered: {
+    alignItems: 'center',
+    paddingRight: scale(8),
+  },
   overlay: {
-    maxWidth: '50%',
+    width: scale(460),
+    maxWidth: '85%',
+    maxHeight: '85%',
+    padding: scale(20),
   },
 } satisfies ThemedStyles);

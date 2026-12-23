@@ -55,6 +55,33 @@ export function mergeProgressMaps(
 }
 
 /**
+ * Валидирует URL, полученный по LAN Handoff: разрешает только HTTPS-ссылки
+ * с непустым путём (защита от `javascript:`, `file:`, `intent:` и открытого HTTP).
+ */
+export function validateHandoffUrl(rawUrl: string): string | null {
+  const trimmed = rawUrl.trim();
+  if (!trimmed) {
+    return null;
+  }
+
+  try {
+    const parsed = new URL(trimmed);
+    const isInvalid = parsed.protocol !== 'https:'
+      || !parsed.hostname
+      || Boolean(parsed.username)
+      || Boolean(parsed.password)
+      || parsed.pathname === '/';
+    if (isInvalid) {
+      return null;
+    }
+
+    return parsed.toString();
+  } catch {
+    return null;
+  }
+}
+
+/**
  * Парсит строку времени (`12:34`, `1:02:15`, `754`) в секунды.
  */
 export function parseTimeToSeconds(input: string): number {

@@ -1,3 +1,6 @@
+import type { FilmInterface } from 'Type/Film.interface';
+import type { FilmCardInterface } from 'Type/FilmCard.interface';
+
 const KIDS_BLOCKED_KEYWORDS = [
   '18+',
   'ужасы',
@@ -26,7 +29,29 @@ export function isFilmAllowedInKidsMode(meta: {
     .join(' ')
     .toLowerCase();
 
-  return !KIDS_BLOCKED_KEYWORDS.some((kw) => combined.includes(kw));
+  const restricted = /(?:^|\D)(?:16|18|21)\s*\+/.test(combined)
+    || /^(?:16|18|21)(?:\D|$)/.test(meta.ageRating?.trim() ?? '');
+
+  return !restricted && !KIDS_BLOCKED_KEYWORDS.some((kw) => combined.includes(kw));
+}
+
+export function isKidsCardAllowed(card: FilmCardInterface): boolean {
+  return isFilmAllowedInKidsMode({ title: card.title, genres: [card.subtitle, card.info ?? ''] });
+}
+
+// В сетке могут отсутствовать метаданные. Решение о просмотре принимаем по полной карточке.
+export function isKidsFilmAllowed(film: FilmInterface): boolean {
+  const genres = film.genres?.map((genre) => genre.name) ?? [];
+  if (!isFilmAllowedInKidsMode({ title: film.title, genres, ageRating: film.age })) {
+    return false;
+  }
+
+  const rating = film.age?.match(/(?:^|\D)(\d{1,2})(?:\D|$)/);
+  if (rating) {
+    return Number(rating[1]) <= 12;
+  }
+
+  return genres.some((genre) => /^(детск|семейн|family|kids)/i.test(genre.trim()));
 }
 
 /**

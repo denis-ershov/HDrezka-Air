@@ -24,6 +24,8 @@ jobs:
   build-android:
     runs-on: ubuntu-latest
     timeout-minutes: 35
+    env:
+      PUBLISH: ${{ github.event_name == 'release' || github.event_name == 'workflow_dispatch' }}
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -66,18 +68,21 @@ jobs:
           npx expo export --platform android --output-dir .expo-bundle-check
           rm -rf .expo-bundle-check
 
-      - name: Decode Release Keystore (if configured in Secrets)
-        if: ${{ secrets.AIR_KEYSTORE_BASE64 != '' }}
+      - name: Подготовка ключа для публикации
+        if: env.PUBLISH == 'true'
         env:
           AIR_KEYSTORE_BASE64: ${{ secrets.AIR_KEYSTORE_BASE64 }}
         run: |
-          echo "$AIR_KEYSTORE_BASE64" | base64 -d > "$RUNNER_TEMP/air-release.keystore"
+          set -euo pipefail
+          : "${AIR_KEYSTORE_BASE64:?Не задан ключ для публикации}"
+          umask 077
+          printf '%s' "$AIR_KEYSTORE_BASE64" | base64 -d > "$RUNNER_TEMP/air-release.keystore"
           echo "AIR_KEYSTORE_PATH=$RUNNER_TEMP/air-release.keystore" >> "$GITHUB_ENV"
 
       - name: Prebuild Android
         run: npx expo prebuild --clean --platform android
 
-      - name: Assemble Release APKs (arm64-v8a & armeabi-v7a)
+      - name: Assemble Release APKs (arm64-v8a, armeabi-v7a & universal)
         working-directory: android
         env:
           GRADLE_OPTS: -Xmx4096m -XX:MaxMetaspaceSize=1024m
@@ -86,7 +91,42 @@ jobs:
           AIR_KEY_PASSWORD: ${{ secrets.AIR_KEY_PASSWORD }}
         run: |
           chmod +x gradlew
-          ./gradlew assembleRelease -PreactNativeArchitectures=armeabi-v7a,arm64-v8a -Dorg.gradle.jvmargs="-Xmx4096m -XX:MaxMetaspaceSize=1024m" --max-workers=2
+          ./gradlew assembleRelease -PreactNativeArchitectures=armeabi-v7a,arm64-v8a -PuniversalApk=true -Dorg.gradle.jvmargs="-Xmx4096m -XX:MaxMetaspaceSize=1024m" --max-workers=2
+
+      - name: Verify APK Signing Certificates
+        working-directory: android/app/build/outputs/apk/release
+        env:
+          EXPECTED_SHA256: ${{ vars.AIR_RELEASE_CERT_SHA256 }}
+        run: |
+          set -euo pipefail
+          APKSIGNER=$(find "$ANDROID_HOME/build-tools" -name apksigner | sort -V | tail -n 1)
+          expected=$(printf '%s' "$EXPECTED_SHA256" | tr -d ':[:space:]' | tr '[:upper:]' '[:lower:]')
+          if [[ "$PUBLISH" == true && ! "$expected" =~ ^[0-9a-f]{64}$ ]]; then
+            echo "Задайте AIR_RELEASE_CERT_SHA256 для сертификата выпуска"
+            exit 1
+          fi
+          for abi in arm64-v8a armeabi-v7a universal; do
+            apk="app-$abi-release.apk"
+            [[ -s "$apk" ]] || { echo "Отсутствует $apk"; exit 1; }
+            cert=$("$APKSIGNER" verify --print-certs "$apk")
+            if [[ "$PUBLISH" == true ]]; then
+              actual=$(sed -n 's/^Signer #[0-9]* certificate SHA-256 digest: //p' <<< "$cert" | tr '[:upper:]' '[:lower:]')
+              if [[ "$actual" != "$expected" || "$cert" == *"CN=Android Debug"* ]]; then
+                echo "Неверный сертификат $apk"
+                exit 1
+              fi
+            fi
+            libs=$(unzip -Z1 "$apk" | grep '^lib/.*\.so$')
+            targets="$abi"
+            if [[ "$abi" == universal ]]; then targets="arm64-v8a armeabi-v7a"; fi
+            actual_abis=$(cut -d/ -f2 <<< "$libs" | sort -u | paste -sd ' ')
+            [[ "$actual_abis" == "$targets" ]] || { echo "Неверный состав ABI в $apk"; exit 1; }
+            for arch in $targets; do
+              for lib in appmodules ReactNativeVideo reactnative hermesvm; do
+                grep -Fxq "lib/$arch/lib$lib.so" <<< "$libs" || exit 1
+              done
+            done
+          done
 
       - name: Prepare named APKs and SHA-256 checksums
         working-directory: android/app/build/outputs/apk/release
@@ -94,7 +134,7 @@ jobs:
           APP_VER: ${{ steps.version.outputs.app_version }}
         run: |
           mkdir -p out
-          for abi in arm64-v8a armeabi-v7a; do
+          for abi in arm64-v8a armeabi-v7a universal; do
             if [ -f "app-${abi}-release.apk" ]; then
               cp "app-${abi}-release.apk" "out/hdrezka-air-${APP_VER}-${abi}.apk"
             fi
@@ -112,7 +152,7 @@ jobs:
             android/app/build/outputs/apk/release/out/checksums.sha256
 
       - name: Publish or update GitHub Release
-        if: ${{ github.event_name == 'release' || github.event_name == 'workflow_dispatch' }}
+        if: env.PUBLISH == 'true'
         uses: softprops/action-gh-release@v2
         with:
           tag_name: ${{ steps.version.outputs.tag }}

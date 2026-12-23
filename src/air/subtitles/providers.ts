@@ -158,6 +158,37 @@ export class OpenSubtitlesProvider implements SubtitleProvider {
 }
 
 /**
+ * Второй шаг OpenSubtitles.com REST API v1: обмен `file_id` на временную ссылку скачивания.
+ */
+export async function requestOpenSubtitlesDownloadUrl(
+  apiKey: string,
+  fileId: number
+): Promise<string | null> {
+  if (!apiKey || !fileId) {
+    return null;
+  }
+
+  const response = await fetch('https://api.opensubtitles.com/api/v1/download', {
+    method: 'POST',
+    headers: {
+      'Api-Key': apiKey,
+      'Content-Type': 'application/json',
+      Accept: 'application/json',
+      'User-Agent': 'HDrezkaAir v0.3.0',
+    },
+    body: JSON.stringify({ file_id: fileId }),
+  });
+
+  if (!response.ok) {
+    return null;
+  }
+
+  const payload = (await response.json()) as { link?: string };
+
+  return payload.link ?? null;
+}
+
+/**
  * Провайдер SubDL API v1.
  */
 export class SubDlProvider implements SubtitleProvider {

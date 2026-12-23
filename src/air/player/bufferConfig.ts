@@ -12,6 +12,7 @@ export interface Media3BufferConfig {
   readonly bufferForPlaybackMs: number;
   readonly bufferForPlaybackAfterRebufferMs: number;
   readonly backBufferDurationMs: number;
+  readonly targetBufferBytes: number;
 }
 
 export function buildAdaptiveBufferConfig(
@@ -37,5 +38,6 @@ export function buildAdaptiveBufferConfig(
     bufferForPlaybackMs: base.bufferForPlaybackMs,
     bufferForPlaybackAfterRebufferMs: base.bufferForPlaybackAfterRebufferMs,
     backBufferDurationMs,
+    targetBufferBytes: base.targetBufferBytes,
   };
 }
