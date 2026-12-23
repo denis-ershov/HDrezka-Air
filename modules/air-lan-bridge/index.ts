@@ -15,6 +15,7 @@ export interface AirLanBridgeSession {
 
 export interface AirLanLoginPayload {
   username: string;
+  password: string;
   mirror: string;
 }
 

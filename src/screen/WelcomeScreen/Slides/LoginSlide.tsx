@@ -1,4 +1,5 @@
 import { setFocus } from '@noriginmedia/norigin-spatial-navigation-core';
+import { AirLanBridgeOverlay } from 'Air/components/AirLanBridgeOverlay';
 import { ConfirmOverlay } from 'Component/ConfirmOverlay';
 import { Loader } from 'Component/Loader';
 import { ThemedButton } from 'Component/ThemedButton';
@@ -8,6 +9,8 @@ import { ThemedOverlayRef } from 'Component/ThemedOverlay/ThemedOverlay.type';
 import { useServiceContext } from 'Context/ServiceContext';
 import { t } from 'i18n/translate';
 import LogIn from 'lucide-react-native/icons/log-in';
+import QrCode from 'lucide-react-native/icons/qr-code';
+import { AirLanLoginPayload } from 'Modules/air-lan-bridge';
 import {
   useCallback,
   useEffect,
@@ -28,11 +31,12 @@ export const LoginSlide = ({
   styles,
   ...props
 }: BaseSlideProps) => {
-  const { profile, currentService, isSignedIn, login } = useServiceContext();
+  const { profile, currentService, isSignedIn, login, updateProvider } = useServiceContext();
   const [isLoading, setIsLoading] = useState<boolean>(false);
   const usernameRef = useRef<string | null>(null);
   const passwordRef = useRef<string | null>(null);
   const confirmOverlayRef = useRef<ThemedOverlayRef>(null);
+  const lanOverlayRef = useRef<ThemedOverlayRef>(null);
 
   useEffect(() => {
     if (isSignedIn) {
@@ -72,6 +76,26 @@ export const LoginSlide = ({
     }
   }, [login]);
 
+  const handleLanLogin = useCallback(async ({ username, password, mirror }: AirLanLoginPayload) => {
+    setIsLoading(true);
+    try {
+      if (mirror) {
+        await updateProvider(mirror);
+      }
+
+      if (username && password) {
+        await login(username.trim(), password);
+      } else if (username) {
+        usernameRef.current = username;
+        NotificationStore.displayMessage('Логин получен, введите пароль на ТВ');
+      }
+    } catch (error) {
+      NotificationStore.displayError(error as Error);
+    } finally {
+      setIsLoading(false);
+    }
+  }, [login, updateProvider]);
+
   const renderLoginForm = () => (
     <ThemedGroup
       style={ styles.loginWrapper }
@@ -100,7 +124,20 @@ export const LoginSlide = ({
           focusKey={ SIGN_IN_FOCUS_KEY }
           IconComponent={ LogIn }
         />
+        <ThemedButton
+          title="Вход по QR / с телефона или ПК (LAN)"
+          style={ styles.loginButton }
+          contentStyle={ styles.loginButtonContent }
+          onPress={ () => lanOverlayRef.current?.open() }
+          disabled={ isLoading }
+          IconComponent={ QrCode }
+        />
       </View>
+      <AirLanBridgeOverlay
+        overlayRef={ lanOverlayRef }
+        mode="login"
+        onLoginReceived={ handleLanLogin }
+      />
       <Loader isLoading={ isLoading } fullScreen />
       <ConfirmOverlay
         overlayRef={ confirmOverlayRef }

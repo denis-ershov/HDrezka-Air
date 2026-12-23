@@ -2,6 +2,22 @@
 
 Все значимые изменения проекта фиксируются в этом файле. Версии синхронизированы с `package.json` и `app.json`.
 
+## [0.1.1] — 2026-12-23 (Правки иконок, тёмная тема ТВ, QR-вход и локальная среда тестов)
+
+### Брендинг, иконки и запуск на ТВ
+- Пересобраны иконки с правильной безопасной зоной Android Adaptive Icon (уменьшен логотип внутри `assets/images/app-icon-android-adaptive-foreground.png` и `assets/images/app-icon-all.png`, чтобы в плитке Яндекс ТВ иконка не обрезалась по краям) и добавлена скруглённая иконка `assets/images/app-icon-rounded.png` на прозрачном фоне.
+- В [`app.json`](file:///e:/DEV/Project/HDrezka%20Air/app.json), [`WelcomeScreen.component.tsx`](file:///e:/DEV/Project/HDrezka%20Air/src/screen/WelcomeScreen/WelcomeScreen.component.tsx) и [`AppUpdater`](file:///e:/DEV/Project/HDrezka%20Air/src/component/AppUpdater/AppUpdater.component.atv.tsx) подключена `app-icon-rounded.png`, увеличен `expo-splash-screen.imageWidth` (`100` → `180`) для устранения скачка размера при старте.
+- В [`src/theme/context.tsx`](file:///e:/DEV/Project/HDrezka%20Air/src/theme/context.tsx) и [`app.json`](file:///e:/DEV/Project/HDrezka%20Air/app.json) для ТВ включена тёмная тема по умолчанию (устранена белая вспышка после чёрного Splash Screen на Яндекс ТВ).
+
+### QR-код и локальный LAN-вход
+- Добавлен лёгкий SVG-компонент QR-кода [`AirQrCode.tsx`](file:///e:/DEV/Project/HDrezka%20Air/src/air/components/AirQrCode.tsx) (`qrcode-generator` + `react-native-svg`) и unit-тест [`test/airQrCode.test.ts`](file:///e:/DEV/Project/HDrezka%20Air/test/airQrCode.test.ts).
+- Обновлён [`AirLanBridgeOverlay.tsx`](file:///e:/DEV/Project/HDrezka%20Air/src/air/components/AirLanBridgeOverlay.tsx): двухколоночный ТВ-оверлей с крупным QR-кодом для телефона и коротким адресом + 6-значным PIN-кодом для ПК.
+- Кнопка **«Вход по QR / с телефона или ПК (LAN)»** подключена прямо в мастер первого запуска ([`LoginSlide.tsx`](file:///e:/DEV/Project/HDrezka%20Air/src/screen/WelcomeScreen/Slides/LoginSlide.tsx)) и обновлена в [`LoginForm.component.atv.tsx`](file:///e:/DEV/Project/HDrezka%20Air/src/component/LoginForm/LoginForm.component.atv.tsx).
+- В [`AirLanHttpServer.kt`](file:///e:/DEV/Project/HDrezka%20Air/modules/air-lan-bridge/android/src/main/java/expo/modules/airlanbridge/AirLanHttpServer.kt) и [`AirLanBridgeModule.kt`](file:///e:/DEV/Project/HDrezka%20Air/modules/air-lan-bridge/android/src/main/java/expo/modules/airlanbridge/AirLanBridgeModule.kt) добавлена одноразовая передача логина и пароля в рамках домашней Wi-Fi сети (токен и PIN сгорают сразу после первого `/api/login`, пароль не логируется и не сохраняется на диск).
+
+### Локальная среда сборки и тестирования
+- Добавлен скрипт [`scripts/tv-build-test.ps1`](file:///e:/DEV/Project/HDrezka%20Air/scripts/tv-build-test.ps1) для локальной сборки Android Release APK, автоустановки на ТВ по ADB (с автоопределением ABI), проверки RAM и снятия скриншотов.
+
 ## [0.1.0] — 2026-12-23 (Стартовый релиз HDrezka Air)
 
 ### Архитектура и комплаенс

@@ -29,7 +29,7 @@ export const AppUpdaterComponent = ({
   const renderHeader = () => (
     <View style={ styles.header }>
       <Image
-        source={ require('../../../assets/images/app-icon-all.png') }
+        source={ require('../../../assets/images/app-icon-rounded.png') }
         style={ styles.headerIcon }
       />
       <ThemedText style={ styles.headerText }>

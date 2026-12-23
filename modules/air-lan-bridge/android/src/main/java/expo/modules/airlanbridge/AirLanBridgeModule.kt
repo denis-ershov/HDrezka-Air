@@ -15,8 +15,8 @@ class AirLanBridgeModule : Module() {
       val ctx = appContext.reactContext ?: throw IllegalStateException("ReactContext unavailable")
       val instance = server ?: AirLanHttpServer(
         context = ctx,
-        onLoginReceived = { username, mirror ->
-          sendEvent("onLoginReceived", mapOf("username" to username, "mirror" to mirror))
+        onLoginReceived = { username, password, mirror ->
+          sendEvent("onLoginReceived", mapOf("username" to username, "password" to password, "mirror" to mirror))
         },
         onSubtitleReceived = { filePath, filename ->
           sendEvent("onSubtitleReceived", mapOf("filePath" to filePath, "filename" to filename))

@@ -1,3 +1,4 @@
+import { AirQrCode } from 'Air/components/AirQrCode';
 import { ThemedButton } from 'Component/ThemedButton';
 import { ThemedOverlay } from 'Component/ThemedOverlay';
 import { ThemedOverlayRef } from 'Component/ThemedOverlay/ThemedOverlay.type';
@@ -31,7 +32,7 @@ function formatPin(pin: string): string {
 
 /**
  * Оверлей локального LAN-моста HDrezka Air:
- * показывает короткий адрес и 6-значный PIN-код для ПК, а также ссылку для телефона
+ * показывает QR-код для телефона (вход в 1 шаг) и короткий адрес + 6-значный PIN-код для ПК
  * в локальной сети (без внешних серверов).
  */
 export function AirLanBridgeOverlay({
@@ -89,8 +90,8 @@ export function AirLanBridgeOverlay({
   useEffect(() => () => stopAirLanBridge(), []);
 
   const title = mode === 'subtitles'
-    ? 'Загрузка субтитров с телефона или ПК (LAN)'
-    : 'Вход и зеркало с телефона или ПК (LAN)';
+    ? 'Субтитры с телефона или ПК (QR / LAN)'
+    : 'Вход по QR-коду или с ПК (LAN)';
 
   return (
     <ThemedOverlay
@@ -102,7 +103,7 @@ export function AirLanBridgeOverlay({
       <View style={ styles.container }>
         <ThemedText style={ styles.title }>{ title }</ThemedText>
         <ThemedText style={ styles.subtitle }>
-          Откройте адрес ниже в браузере на ПК или телефоне в той же Wi-Fi сети и введите PIN-код.
+          Отсканируйте QR-код телефоном или откройте адрес на ПК в той же Wi-Fi сети.
         </ThemedText>
 
         { error ? (
@@ -110,21 +111,29 @@ export function AirLanBridgeOverlay({
         ) : null }
 
         { session ? (
-          <View style={ styles.box }>
-            <ThemedText style={ styles.label }>Адрес в локальной сети (для ПК и телефона):</ThemedText>
-            <ThemedText style={ styles.urlText }>{ session.shortUrl }</ThemedText>
+          <View style={ styles.contentRow }>
+            <View style={ styles.qrCol }>
+              <AirQrCode value={ session.qrUrl } size={ 192 } />
+              <ThemedText style={ styles.qrCaption }>Телефон (1 шаг)</ThemedText>
+            </View>
 
-            <ThemedText style={ styles.label }>Одноразовый PIN-код:</ThemedText>
-            <ThemedText style={ styles.pinText }>{ formatPin(session.pin) }</ThemedText>
+            <View style={ styles.infoCol }>
+              <ThemedText style={ styles.label }>Адрес для ПК / браузера:</ThemedText>
+              <ThemedText style={ styles.urlText }>{ session.shortUrl }</ThemedText>
 
-            <ThemedText style={ styles.hint }>
-              Сервер работает локально без внешнего бэкенда и автоматически остановится через 5 минут.
-            </ThemedText>
+              <ThemedText style={ styles.label }>Одноразовый PIN-код:</ThemedText>
+              <ThemedText style={ styles.pinText }>{ formatPin(session.pin) }</ThemedText>
+
+              <ThemedText style={ styles.hint }>
+                Локальное подключение без внешних серверов. Сессия закроется автоматически через 5 минут.
+              </ThemedText>
+            </View>
           </View>
         ) : null }
 
         <ThemedButton
           title="Закрыть"
+          autofocus
           style={ styles.closeBtn }
           onPress={ () => overlayRef.current?.close() }
         />
@@ -135,11 +144,11 @@ export function AirLanBridgeOverlay({
 
 const styles = StyleSheet.create({
   overlay: {
-    maxWidth: 520,
+    maxWidth: 640,
     padding: 24,
   },
   container: {
-    gap: 12,
+    gap: 14,
   },
   title: {
     fontSize: 20,
@@ -149,19 +158,33 @@ const styles = StyleSheet.create({
     fontSize: 14,
     opacity: 0.8,
   },
-  box: {
+  contentRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 20,
     padding: 16,
-    borderRadius: 12,
-    backgroundColor: 'rgba(255, 255, 255, 0.08)',
+    borderRadius: 14,
+    backgroundColor: 'rgba(255, 255, 255, 0.06)',
+  },
+  qrCol: {
+    alignItems: 'center',
+    gap: 8,
+  },
+  qrCaption: {
+    fontSize: 12,
+    opacity: 0.75,
+  },
+  infoCol: {
+    flex: 1,
     gap: 6,
   },
   label: {
     fontSize: 12,
     opacity: 0.7,
-    marginTop: 6,
+    marginTop: 4,
   },
   urlText: {
-    fontSize: 20,
+    fontSize: 18,
     fontWeight: '700',
   },
   pinText: {
@@ -179,6 +202,6 @@ const styles = StyleSheet.create({
     color: '#f87171',
   },
   closeBtn: {
-    marginTop: 8,
+    marginTop: 4,
   },
 });

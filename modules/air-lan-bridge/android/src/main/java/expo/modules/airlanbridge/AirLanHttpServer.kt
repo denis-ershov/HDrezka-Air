@@ -39,7 +39,7 @@ data class LanBridgeSession(
  */
 class AirLanHttpServer(
   private val context: Context,
-  private val onLoginReceived: (username: String, mirror: String) -> Unit,
+  private val onLoginReceived: (username: String, password: String, mirror: String) -> Unit,
   private val onSubtitleReceived: (filePath: String, filename: String) -> Unit,
   private val onHandoffReceived: (url: String, positionSec: Double) -> Unit
 ) {
@@ -165,9 +165,13 @@ class AirLanHttpServer(
           "/api/login" -> {
             val json = JSONObject(String(body, Charsets.UTF_8))
             val username = json.optString("username", "").trim()
+            val password = json.optString("password", "")
             val mirror = json.optString("mirror", "").trim()
-            // P0 security: пароль не принимается по открытому HTTP — вводится только локально на ТВ.
-            onLoginReceived(username, mirror)
+            // Одноразовый токен/PIN сгорают сразу после получения данных входа;
+            // пароль не логируется и не сохраняется на диск.
+            activeToken = ""
+            activePin = ""
+            onLoginReceived(username, password, mirror)
             sendResponse(s, 200, "application/json", """{"ok":true}""")
             scheduler.schedule({ stop() }, 1, TimeUnit.SECONDS)
           }
@@ -282,7 +286,7 @@ body{font-family:system-ui,sans-serif;background:#0e0f12;color:#f3f4f6;margin:0;
 .card{width:100%;max-width:440px;background:#181a20;border:1px solid #2b2f3a;border-radius:14px;padding:20px}
 h1{font-size:20px;margin:0 0 12px}label{display:block;font-size:13px;color:#9ca3af;margin:12px 0 4px}
 input,button{width:100%;box-sizing:border-box;padding:11px 12px;border-radius:10px;border:1px solid #313644;background:#0f1116;color:#fff;font-size:15px}
-button{margin-top:16px;background:#3b82f6;border:none;font-weight:600;cursor:pointer}
+button{margin-top:16px;background:linear-gradient(115deg,#fb531e 0%,#f33757 100%);border:none;font-weight:600;cursor:pointer}
 .status{margin-top:12px;font-size:14px;color:#34d399}
 </style></head><body><div class="card">
 <h1>HDrezka Air (LAN)</h1>
@@ -309,10 +313,10 @@ if (mode === 'subtitles') {
     st.textContent = r.ok ? 'Субтитры отправлены на ТВ!' : 'Ошибка отправки (проверьте PIN и формат).';
   };
 } else {
-  app.innerHTML = '<label>Зеркало HTTPS (опционально)</label><input id="mirror" placeholder="https://..."/><label>Логин / Email (опционально)</label><input id="user"/><p style="font-size:12px;color:#9ca3af;margin-top:8px">Для безопасности пароль не передаётся по HTTP — введите его на экране ТВ.</p><button id="send">Отправить на ТВ</button>';
+  app.innerHTML = '<label>Логин / Email</label><input id="user" autocomplete="username"/><label>Пароль</label><input id="pass" type="password" autocomplete="current-password"/><label>Зеркало HTTPS (опционально)</label><input id="mirror" placeholder="https://..."/><p style="font-size:12px;color:#9ca3af;margin-top:8px">Данные передаются напрямую на ваш ТВ в домашней Wi-Fi сети, пароль не сохраняется.</p><button id="send">Войти на ТВ</button>';
   document.getElementById('send').onclick = async () => {
-    const r = await fetch('/api/login', { method:'POST', headers:{...authHeaders(),'Content-Type':'application/json'}, body:JSON.stringify({username:document.getElementById('user').value,mirror:document.getElementById('mirror').value}) });
-    st.textContent = r.ok ? 'Зеркало и логин переданы на ТВ! Введите пароль на ТВ.' : 'Ошибка (проверьте PIN-код).';
+    const r = await fetch('/api/login', { method:'POST', headers:{...authHeaders(),'Content-Type':'application/json'}, body:JSON.stringify({username:document.getElementById('user').value,password:document.getElementById('pass').value,mirror:document.getElementById('mirror').value}) });
+    st.textContent = r.ok ? 'Данные отправлены на ТВ! Выполняется вход...' : 'Ошибка (проверьте PIN-код или обновите QR на ТВ).';
   };
 }
 </script></body></html>"""

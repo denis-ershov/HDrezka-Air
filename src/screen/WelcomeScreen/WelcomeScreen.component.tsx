@@ -39,7 +39,7 @@ export const WelcomeScreenComponent = () => {
             subtitle={ t('Your gateway to unlimited movies. Let’s set things up!') }
             IconComponent={ Clapperboard }
             goNext={ () => handleChangeSlide(SLIDE_TYPE.CONFIGURE) }
-            image={ require('../../../assets/images/app-icon-all.png') }
+            image={ require('../../../assets/images/app-icon-rounded.png') }
             styles={ styles }
           />
         );

@@ -107,10 +107,11 @@ export const ThemeProvider: FC<PropsWithChildren<ThemeProviderProps>> = ({
    * systemColorScheme is the value from the device. If undefined, we fall back to "light"
    */
   const themeContext: ImmutableThemeContextModeT = useMemo(() => {
-    const t = initialContext || themeScheme || (!!systemColorScheme ? systemColorScheme : 'light');
+    const fallbackTheme = isTV ? 'dark' : (systemColorScheme || 'dark');
+    const t = initialContext || themeScheme || fallbackTheme;
 
     return t === 'dark' ? 'dark' : 'light';
-  }, [initialContext, themeScheme, systemColorScheme]);
+  }, [initialContext, themeScheme, systemColorScheme, isTV]);
 
   const navigationTheme: NavTheme = useMemo(() => {
     switch (themeContext) {

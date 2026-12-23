@@ -36,16 +36,22 @@ export function LoginFormComponent({
     }
   }, [handleLogin]);
 
-  const handleLanLogin = useCallback(async ({ username, mirror }: AirLanLoginPayload) => {
+  const handleLanLogin = useCallback(async ({ username, password, mirror }: AirLanLoginPayload) => {
     if (mirror) {
       await updateProvider(mirror);
+    }
+
+    if (username && password) {
+      await handleLogin(username, password);
+
+      return;
     }
 
     if (username) {
       loginRef.current.username = username;
       overlayRef.current?.open();
     }
-  }, [updateProvider]);
+  }, [handleLogin, updateProvider]);
 
   const renderInfoBlock = () => (
     <InfoBlock
@@ -62,7 +68,7 @@ export function LoginFormComponent({
         autofocus={ autofocus }
       />
       <ThemedButton
-        title="Вход / зеркало с телефона или ПК (LAN)"
+        title="Вход по QR / с телефона или ПК (LAN)"
         onPress={ () => lanOverlayRef?.current?.open() }
       />
     </>
