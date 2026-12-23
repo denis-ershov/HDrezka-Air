@@ -108,4 +108,5 @@ modules/react-native-apk-installer/android/build
 # HDrezka Air: локальные референсы и APK (не коммитить)
 references/
 apks/
+dist/
 *.apk
