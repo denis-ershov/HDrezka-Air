@@ -262,5 +262,8 @@ export const componentStyles = ({ scale, colors, text }: Theme) => ({
   },
   loginButtonContent: {
     flex: 1,
+    justifyContent: 'center',
+    alignItems: 'center',
+    paddingHorizontal: scale(12),
   },
 } satisfies ThemedStyles);

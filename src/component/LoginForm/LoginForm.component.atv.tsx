@@ -68,7 +68,7 @@ export function LoginFormComponent({
         autofocus={ autofocus }
       />
       <ThemedButton
-        title="Вход по QR / с телефона или ПК (LAN)"
+        title="Вход по QR / LAN"
         onPress={ () => lanOverlayRef?.current?.open() }
       />
     </>

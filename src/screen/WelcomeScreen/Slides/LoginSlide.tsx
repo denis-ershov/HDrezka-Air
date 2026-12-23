@@ -125,7 +125,7 @@ export const LoginSlide = ({
           IconComponent={ LogIn }
         />
         <ThemedButton
-          title="Вход по QR / с телефона или ПК (LAN)"
+          title="Вход по QR / LAN"
           style={ styles.loginButton }
           contentStyle={ styles.loginButtonContent }
           onPress={ () => lanOverlayRef.current?.open() }

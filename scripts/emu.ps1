@@ -70,6 +70,8 @@ switch ($Action) {
       throw "Не найден x86_64 APK: $x86Apk"
     }
 
+    & $AdbExe start-server | Out-Null
+    Start-Sleep -Seconds 2
     $emus = (& $AdbExe devices) | Select-String -Pattern '^emulator-\d+\s+device$' | ForEach-Object { ($_ -split '\s+')[0] }
     if (-not $emus) {
       throw "Нет запущенных эмуляторов. Сначала запустите 'npm run emu:tv' или 'npm run emu:phone'."

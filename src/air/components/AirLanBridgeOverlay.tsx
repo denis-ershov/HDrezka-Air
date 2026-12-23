@@ -3,6 +3,7 @@ import { ThemedButton } from 'Component/ThemedButton';
 import { ThemedOverlay } from 'Component/ThemedOverlay';
 import { ThemedOverlayRef } from 'Component/ThemedOverlay/ThemedOverlay.type';
 import { ThemedText } from 'Component/ThemedText';
+import { useThemedStyles } from 'Hooks/useThemedStyles';
 import {
   AirLanBridgeMode,
   AirLanBridgeSession,
@@ -13,7 +14,9 @@ import {
   subscribeAirLanBridge,
 } from 'Modules/air-lan-bridge';
 import { RefObject, useCallback, useEffect, useState } from 'react';
-import { StyleSheet, View } from 'react-native';
+import { View } from 'react-native';
+import { useAppTheme } from 'Theme/context';
+import { Theme, ThemedStyles } from 'Theme/types';
 
 export interface AirLanBridgeOverlayProps {
   overlayRef: RefObject<ThemedOverlayRef | null>;
@@ -30,6 +33,76 @@ function formatPin(pin: string): string {
   return pin;
 }
 
+const componentStyles = ({ scale, colors }: Theme) => ({
+  modalCentered: {
+    alignItems: 'center',
+    paddingRight: scale(8),
+  },
+  overlay: {
+    width: scale(520),
+    maxWidth: '90%',
+    maxHeight: '88%',
+    padding: scale(20),
+  },
+  container: {
+    gap: scale(12),
+  },
+  title: {
+    fontSize: scale(18),
+    fontWeight: '700',
+  },
+  subtitle: {
+    fontSize: scale(12),
+    color: colors.textSecondary,
+  },
+  contentRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: scale(18),
+    padding: scale(14),
+    borderRadius: scale(12),
+    backgroundColor: 'rgba(255, 255, 255, 0.06)',
+  },
+  qrCol: {
+    alignItems: 'center',
+    gap: scale(6),
+  },
+  qrCaption: {
+    fontSize: scale(11),
+    color: colors.textSecondary,
+  },
+  infoCol: {
+    flex: 1,
+    gap: scale(4),
+  },
+  label: {
+    fontSize: scale(11),
+    color: colors.textSecondary,
+    marginTop: scale(4),
+  },
+  urlText: {
+    fontSize: scale(16),
+    fontWeight: '700',
+  },
+  pinText: {
+    fontSize: scale(24),
+    fontWeight: '800',
+    letterSpacing: scale(3),
+  },
+  hint: {
+    fontSize: scale(11),
+    color: colors.textSecondary,
+    marginTop: scale(6),
+  },
+  errorText: {
+    fontSize: scale(13),
+    color: '#f87171',
+  },
+  closeBtn: {
+    marginTop: scale(4),
+  },
+} satisfies ThemedStyles);
+
 /**
  * Оверлей локального LAN-моста HDrezka Air:
  * показывает QR-код для телефона (вход в 1 шаг) и короткий адрес + 6-значный PIN-код для ПК
@@ -41,6 +114,8 @@ export function AirLanBridgeOverlay({
   onLoginReceived,
   onSubtitleReceived,
 }: AirLanBridgeOverlayProps) {
+  const { scale } = useAppTheme();
+  const styles = useThemedStyles(componentStyles);
   const [session, setSession] = useState<AirLanBridgeSession | null>(null);
   const [error, setError] = useState<string | null>(null);
 
@@ -98,6 +173,7 @@ export function AirLanBridgeOverlay({
       ref={ overlayRef }
       onOpen={ handleOpen }
       onClose={ handleClose }
+      style={ styles.modalCentered }
       contentContainerStyle={ styles.overlay }
     >
       <View style={ styles.container }>
@@ -113,7 +189,7 @@ export function AirLanBridgeOverlay({
         { session ? (
           <View style={ styles.contentRow }>
             <View style={ styles.qrCol }>
-              <AirQrCode value={ session.qrUrl } size={ 192 } />
+              <AirQrCode value={ session.qrUrl } size={ scale(148) } />
               <ThemedText style={ styles.qrCaption }>Телефон (1 шаг)</ThemedText>
             </View>
 
@@ -125,7 +201,7 @@ export function AirLanBridgeOverlay({
               <ThemedText style={ styles.pinText }>{ formatPin(session.pin) }</ThemedText>
 
               <ThemedText style={ styles.hint }>
-                Локальное подключение без внешних серверов. Сессия закроется автоматически через 5 минут.
+                Локальное подключение без внешних серверов. Сессия закроется через 5 минут.
               </ThemedText>
             </View>
           </View>
@@ -141,67 +217,3 @@ export function AirLanBridgeOverlay({
     </ThemedOverlay>
   );
 }
-
-const styles = StyleSheet.create({
-  overlay: {
-    maxWidth: 640,
-    padding: 24,
-  },
-  container: {
-    gap: 14,
-  },
-  title: {
-    fontSize: 20,
-    fontWeight: '700',
-  },
-  subtitle: {
-    fontSize: 14,
-    opacity: 0.8,
-  },
-  contentRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 20,
-    padding: 16,
-    borderRadius: 14,
-    backgroundColor: 'rgba(255, 255, 255, 0.06)',
-  },
-  qrCol: {
-    alignItems: 'center',
-    gap: 8,
-  },
-  qrCaption: {
-    fontSize: 12,
-    opacity: 0.75,
-  },
-  infoCol: {
-    flex: 1,
-    gap: 6,
-  },
-  label: {
-    fontSize: 12,
-    opacity: 0.7,
-    marginTop: 4,
-  },
-  urlText: {
-    fontSize: 18,
-    fontWeight: '700',
-  },
-  pinText: {
-    fontSize: 28,
-    fontWeight: '800',
-    letterSpacing: 4,
-  },
-  hint: {
-    fontSize: 12,
-    opacity: 0.65,
-    marginTop: 8,
-  },
-  errorText: {
-    fontSize: 14,
-    color: '#f87171',
-  },
-  closeBtn: {
-    marginTop: 4,
-  },
-});
