@@ -1,3 +1,4 @@
+import { SearchFilters } from 'Air/components/SearchFilters';
 import { ConfirmOverlay } from 'Component/ConfirmOverlay';
 import { FilmPager } from 'Component/FilmPager';
 import { InfoBlock } from 'Component/InfoBlock';
@@ -35,6 +36,8 @@ export function SearchScreenComponent({
   enteredText,
   isLoading,
   additionalContentOverlayRef,
+  filters,
+  applyFilters,
   categories,
   selectedCategory,
   selectedGenre,
@@ -191,6 +194,9 @@ export function SearchScreenComponent({
             title={ t('No results found') }
             subtitle={ t('Try searching for something else') }
           />
+          { pagerItems[0].pagination.currentPage < pagerItems[0].pagination.totalPages && (
+            <ThemedButton title={ t('Load next page') } onPress={ () => onNextLoad(false, pagerItems[0]) } />
+          ) }
         </View>
       );
     }
@@ -281,7 +287,7 @@ export function SearchScreenComponent({
   const renderCategoriesModal = () => {
     return (
       <ThemedOverlay ref={ additionalContentOverlayRef }>
-        { renderCategories() }
+        { query ? <SearchFilters value={ filters } apply={ applyFilters } /> : renderCategories() }
       </ThemedOverlay>
     );
   };

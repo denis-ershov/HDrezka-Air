@@ -27,3 +27,29 @@ export function clearRememberedFocusKey(screenId?: string): void {
 
   focusMap.delete(screenId);
 }
+
+/**
+ * Находит индекс карточки для восстановления фокуса после возврата из плеера
+ * или перефильтрации списка (Air Engine B3). Если исходная карточка исчезла,
+ * возвращает ближайший доступный индекс в пределах списка (или -1 для пустого).
+ */
+export function resolveRestoredFocusIndex<T extends { id: string }>(
+  items: readonly T[],
+  rememberedId: string | undefined,
+  lastKnownIndex = 0
+): number {
+  if (items.length === 0) {
+    return -1;
+  }
+
+  if (rememberedId) {
+    const exact = items.findIndex((item) => item.id === rememberedId);
+    if (exact !== -1) {
+      return exact;
+    }
+  }
+
+  const clamped = Math.max(0, Math.min(lastKnownIndex, items.length - 1));
+
+  return clamped;
+}

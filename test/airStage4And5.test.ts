@@ -92,7 +92,7 @@ test('parseTimeToSeconds and buildBrowserHandoffBookmarklet work correctly', () 
   assert.equal(parseTimeToSeconds('1:02:03'), 3723);
   assert.equal(parseTimeToSeconds('420'), 420);
 
-  const bm = buildBrowserHandoffBookmarklet('http://192.168.8.147:41234', '123456');
+  const bm = buildBrowserHandoffBookmarklet('http://192.0.2.147:41234', '123456');
   assert.ok(bm.startsWith('javascript:'));
   assert.ok(decodeURIComponent(bm).includes('/api/handoff'));
   assert.ok(decodeURIComponent(bm).includes('123456'));

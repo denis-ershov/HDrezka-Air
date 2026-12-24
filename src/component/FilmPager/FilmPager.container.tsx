@@ -5,9 +5,14 @@ import FilmPagerComponentTV from './FilmPager.component.atv';
 import { FilmPagerContainerProps } from './FilmPager.type';
 
 export function FilmPagerContainer(props: FilmPagerContainerProps) {
+  const { pagerItems } = props;
   const isTV = useIsTV();
 
-  return isTV ? <FilmPagerComponentTV { ...props } /> : <FilmPagerComponent { ...props } />;
+  const key = JSON.stringify(pagerItems.map(({ menuItem }) => menuItem.id));
+
+  return isTV
+    ? <FilmPagerComponentTV key={ key } { ...props } />
+    : <FilmPagerComponent key={ key } { ...props } />;
 }
 
 export default FilmPagerContainer;

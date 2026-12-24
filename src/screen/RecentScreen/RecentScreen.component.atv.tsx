@@ -1,4 +1,5 @@
 import { FocusContext, useFocusable } from '@noriginmedia/norigin-spatial-navigation-react-native-tvos';
+import { RecentAlerts } from 'Air/components/RecentAlerts';
 import { ConfirmOverlay } from 'Component/ConfirmOverlay';
 import { InfoBlock } from 'Component/InfoBlock';
 import { LoginForm } from 'Component/LoginForm';
@@ -326,6 +327,7 @@ export function RecentScreenComponent({
 
   return (
     <Page>
+      <RecentAlerts />
       { renderConfirmOverlay() }
       { renderContent() }
     </Page>

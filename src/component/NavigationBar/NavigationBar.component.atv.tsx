@@ -1,6 +1,7 @@
 import { FocusContext, useFocusable } from '@noriginmedia/norigin-spatial-navigation-react-native-tvos';
 import { BottomTabNavigationOptions } from '@react-navigation/bottom-tabs';
 import { NavigationRoute, ParamListBase } from '@react-navigation/native';
+import { useAirUxSettings } from 'Air/ux/uxSettingsStore';
 import { ThemedImage } from 'Component/ThemedImage';
 import { ThemedPressable } from 'Component/ThemedPressable';
 import { ThemedScrollView } from 'Component/ThemedScrollView';
@@ -59,6 +60,7 @@ const NavigationTab = ({
   const { theme } = useAppTheme();
   const { isSignedIn } = useServiceContext();
 
+  const { accountAvatar } = useAirUxSettings();
   const renderLabel = (isFocused: boolean) => {
     if (typeof label === 'function') {
       return label({
@@ -143,6 +145,7 @@ const NavigationTab = ({
 
   return (
     <ThemedPressable
+      disableRipple
       focusKey={ getTabFocusKey(name) }
       onFocus={ () => onTabFocus(name) }
       onEnterPress={ onReload }
@@ -158,7 +161,7 @@ const NavigationTab = ({
             isFocused && isMenuOpened && styles.tabFocused,
           ] }
         >
-          { name === ACCOUNT_TAB ? renderAccountTab(isFocused) : renderDefaultTab(isFocused) }
+          { name === ACCOUNT_TAB && accountAvatar ? renderAccountTab(isFocused) : renderDefaultTab(isFocused) }
         </View>
       ) }
     </ThemedPressable>

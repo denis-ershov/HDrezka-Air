@@ -1,11 +1,12 @@
-import { FlashList } from '@shopify/flash-list';
+import { FlashList, FlashListRef } from '@shopify/flash-list';
 import { FilmCard } from 'Component/FilmCard';
 import { FilmCardThumbnail } from 'Component/FilmCard/FilmCard.thumbnail';
 import { Loader } from 'Component/Loader';
 import { ThemedSafeArea } from 'Component/ThemedSafeArea';
 import { ThemedText } from 'Component/ThemedText';
 import { useThemedStyles } from 'Hooks/useThemedStyles';
-import { ComponentType, memo, ReactElement, ReactNode, useCallback, useMemo } from 'react';
+import { t } from 'i18n/translate';
+import { ComponentType, memo, ReactElement, ReactNode, useCallback, useMemo, useRef, useState } from 'react';
 import { Pressable, RefreshControl, View } from 'react-native';
 import { useAppTheme } from 'Theme/context';
 import { ThemedStyles } from 'Theme/types';
@@ -34,8 +35,9 @@ const FilmGridHeader = ({
 
 function FilmGridItemCard({
   item,
+  visible,
   handleOnPress,
-}: FilmGridItemProps) {
+}: FilmGridItemProps & { visible: boolean }) {
   const { isPlaceholder, film } = item;
   const { scale } = useAppTheme();
 
@@ -56,7 +58,7 @@ function FilmGridItemCard({
       style={ style }
       onPress={ () => handleOnPress(film) }
     >
-      <FilmCard filmCard={ film } />
+      <FilmCard filmCard={ film } isFocused={ visible } />
     </Pressable>
   );
 }
@@ -85,6 +87,11 @@ export function FilmGridComponent({
   const styles = useThemedStyles(componentStyles);
   const { scale } = useAppTheme();
 
+  const [visible, setVisible] = useState(new Set<string>());
+  const onVisible = useCallback(({ viewableItems }: { viewableItems: { item: FilmGridItem }[] }) => {
+    setVisible(new Set(viewableItems.map(({ item }) => item.key)));
+  }, []);
+
   const renderItem = useCallback(({ item }: { item: FilmGridItem }) => {
     if (item.type === FilmGridItemType.HEADER) {
       return (
@@ -98,10 +105,11 @@ export function FilmGridComponent({
     return (
       <MemoizedGridItem
         item={ item }
+        visible={ visible.has(item.key) }
         handleOnPress={ handleOnPress }
       />
     );
-  }, [styles, handleOnPress]);
+  }, [styles, handleOnPress, visible]);
 
   // Headers and cards differ wildly in height, so recycle them separately --
   // and so do real cards and their loading placeholders.
@@ -180,26 +188,44 @@ export function FilmGridComponent({
     />
   ) : undefined), [isRefreshing, handleRefresh]);
 
+  const list = useRef<FlashListRef<FilmGridItem>>(null);
+  const [deep, setDeep] = useState(false);
+
   return (
-    <FlashList
-      data={ data }
-      renderItem={ renderItem }
-      keyExtractor={ keyExtractor }
-      getItemType={ getItemType }
-      onEndReached={ handleScrollEnd }
-      onEndReachedThreshold={ 0.25 }
-      numColumns={ numberOfColumns }
-      overrideItemLayout={ overrideItemLayout }
-      ItemSeparatorComponent={ ItemSeparator }
-      stickyHeaderIndices={ stickyHeaderIndices.length ? stickyHeaderIndices : undefined }
-      ListHeaderComponent={ listHeader }
-      ListEmptyComponent={ disableEmptyComponent || hideGrid ? undefined : ListEmptyComponent }
-      ListFooterComponent={ listFooter }
-      contentContainerStyle={ contentContainerStyle }
-      refreshControl={ refreshControl }
-      showsVerticalScrollIndicator={ false }
-      removeClippedSubviews={ true }
-    />
+    <View style={ { flex: 1 } }>
+      <FlashList
+        ref={ list }
+        onViewableItemsChanged={ onVisible }
+        extraData={ visible }
+        onScroll={ ({ nativeEvent }) => setDeep(nativeEvent.contentOffset.y > nativeEvent.layoutMeasurement.height) }
+        data={ data }
+        renderItem={ renderItem }
+        keyExtractor={ keyExtractor }
+        getItemType={ getItemType }
+        onEndReached={ handleScrollEnd }
+        onEndReachedThreshold={ 0.25 }
+        numColumns={ numberOfColumns }
+        overrideItemLayout={ overrideItemLayout }
+        ItemSeparatorComponent={ ItemSeparator }
+        stickyHeaderIndices={ stickyHeaderIndices.length ? stickyHeaderIndices : undefined }
+        ListHeaderComponent={ listHeader }
+        ListEmptyComponent={ disableEmptyComponent || hideGrid ? undefined : ListEmptyComponent }
+        ListFooterComponent={ listFooter }
+        contentContainerStyle={ contentContainerStyle }
+        refreshControl={ refreshControl }
+        showsVerticalScrollIndicator={ false }
+        removeClippedSubviews={ true }
+      />
+      { deep && (
+        <Pressable
+          accessibilityLabel={ t('Back to top') }
+          onPress={ () => list.current?.scrollToOffset({ offset: 0, animated: true }) }
+          style={ { position: 'absolute', right: 16, bottom: 24, borderRadius: 24, backgroundColor: '#30323a' } }
+        >
+          <ThemedText style={ { padding: 14, color: 'white' } }>↑</ThemedText>
+        </Pressable>
+      ) }
+    </View>
   );
 }
 

@@ -29,6 +29,7 @@ export const HeaderComponent = ({
       <View style={ [styles.topActions, style] }>
         <View style={ styles.leftActions }>
           <ThemedPressable
+            disableRipple
             style={ styles.topActionsButton }
             contentStyle={ styles.topActionsButtonContent }
             onPress={ () => {
@@ -57,6 +58,7 @@ export const HeaderComponent = ({
         </View>
         { AdditionalActionIcon && (
           <ThemedPressable
+            disableRipple
             style={ styles.topActionsButton }
             contentStyle={ styles.topActionsButtonContent }
             onPress={ additionalAction }

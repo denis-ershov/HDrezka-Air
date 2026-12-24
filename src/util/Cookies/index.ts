@@ -1,4 +1,5 @@
 import { Cookie, parse, splitCookiesString } from 'set-cookie-parser';
+import { isCloudflareCookie } from 'Util/Cloudflare/challenge';
 import { storage } from 'Util/Storage';
 
 export function parseCookies(cookieString: string): Record<string, Cookie> {
@@ -54,12 +55,19 @@ export class CookiesManager {
   }
 
   public reset() {
-    storage.getCookiesStorage().clear();
     this.cookieMap.clear();
+    storage.resetCookies();
   }
 }
 
 export const cookiesManager = new CookiesManager();
+
+export function clearChallengeCookies(hostname: string) {
+  const jar = cookiesManager.get(hostname) ?? {};
+  cookiesManager.set(hostname, Object.fromEntries(
+    Object.entries(jar).filter(([key]) => !isCloudflareCookie(key))
+  ));
+}
 
 export const setCookies = (hostname: string, res: Response) => {
   const existingCookies = cookiesManager.get(hostname) || {};

@@ -1,3 +1,5 @@
+import { ordered } from 'Air/ux/catalog';
+import { getAirUxSettings } from 'Air/ux/uxSettingsStore';
 import { APP_HOME_DEEP_LINK, buildFilmDeepLink } from 'Api/linking';
 import { ApiInterface } from 'Api/type';
 import {
@@ -101,7 +103,13 @@ export const syncTvChannels = async (
   }
 
   try {
-    const menuItems = service.getHomeMenu().filter(({ isHidden }) => !isHidden);
+    const { homeOrder, hiddenTabs, kidsMode } = getAirUxSettings();
+    if (kidsMode) {
+      await reactNativeTvChannels.deleteChannelsExcept([]);
+
+      return true;
+    }
+    const menuItems = ordered(service.getHomeMenu().filter(({ isHidden }) => !isHidden), homeOrder, hiddenTabs);
 
     const specs = (await Promise.all(menuItems.map((menuItem) => buildChannelSpec(service, menuItem))))
       // an empty channel is worse than no channel: the launcher keeps showing the row

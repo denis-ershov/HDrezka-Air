@@ -1,6 +1,8 @@
 /* eslint-disable max-len */
 import { airListCache } from 'Air/cache/listCache';
+import { ForbiddenError, Priority, requestGuard } from 'Air/network/requestGuard';
 import { canPersistServerWatch } from 'Air/privacy/privacyPolicy';
+import { yearOf } from 'Air/ux/catalog';
 import { getAirUxSettings } from 'Air/ux/uxSettingsStore';
 import { ApiInterface, ApiInterfaceConfig, ApiServiceType } from 'Api/type';
 import * as Device from 'expo-device';
@@ -19,7 +21,7 @@ import { ProfileInterface } from 'Type/Profile.interface';
 import { RatingInterface } from 'Type/Rating.interface';
 import { ScheduleItemInterface } from 'Type/ScheduleItem.interface';
 import { VoiceRatingInterface } from 'Type/VoiceRating.interface';
-import { clearWebCookies, getClearanceUserAgent, isSolvingCloudflare } from 'Util/Cloudflare';
+import { clearWebCookies, getClearanceUserAgent, isSolvingCloudflare, resetChallenge } from 'Util/Cloudflare';
 import { buildCookies, cookiesManager, setCookie } from 'Util/Cookies';
 import { decodeHtml } from 'Util/Html';
 import { safeJsonParse } from 'Util/Json';
@@ -68,8 +70,8 @@ type RezkaApiInterface = ApiInterface & {
   loadConfig: () => ApiInterfaceConfig;
 
   // connection
-  getRequest: (query: string, variables?: Variables) => Promise<string>;
-  postRequest: (query: string, variables?: Variables) => Promise<string>;
+  getRequest: (query: string, variables?: Variables, priority?: Priority) => Promise<string>;
+  postRequest: (query: string, variables?: Variables, signal?: AbortSignal) => Promise<string>;
   fetchPage: (query: string, variables?: Variables) => Promise<HTMLElementInterface>;
   postJson: <T>(query: string, variables?: Variables) => Promise<T | null>;
 
@@ -196,21 +198,45 @@ const RezkaApi: RezkaApiInterface = {
     return headers;
   },
 
-  async getRequest(query, variables = {}) {
-    return executeGet(
-      query,
-      this.getProvider(),
-      this.getHeaders(),
-      variables
-    );
+  async clearChallengeCookies() {
+    requestGuard.reset();
+    await resetChallenge(new URL(this.getProvider()).hostname);
   },
 
-  async postRequest(query, variables = {} ) {
+  async getRequest(query, variables = {}, priority) {
+    const endpoint = this.getProvider();
+    const host = new URL(endpoint).hostname;
+    const uri = formatURI(query, variables, endpoint);
+
+    return requestGuard.get(host, uri, async () => {
+      const stale = cookiesManager.get(host)?.cf_clearance?.value;
+      const load = () => executeGet(query, endpoint, this.getHeaders(), variables, undefined,
+        priority !== 'background');
+      try {
+        return await load();
+      } catch (error) {
+        if (!(error instanceof ForbiddenError) || !stale || priority === 'background'
+            || cookiesManager.get(host)?.cf_clearance?.value !== stale
+            || this.getProvider() !== endpoint || isSolvingCloudflare()) {
+          throw error;
+        }
+        await resetChallenge(host);
+        if (this.getProvider() !== endpoint) {
+          throw error;
+        }
+
+        return load();
+      }
+    }, priority);
+  },
+
+  async postRequest(query, variables = {}, signal) {
     return executePostFormData(
       `${query}/?t=${Date.now()}`,
       this.getProvider(),
       this.getHeaders(),
-      variables
+      variables,
+      signal
     );
   },
 
@@ -310,11 +336,15 @@ const RezkaApi: RezkaApiInterface = {
       throw new Error(this.stripHtmlFromMessage(data?.message));
     }
 
+    requestGuard.reset();
+    airListCache.clear();
     // the stored profile belongs to the account of the previous session
     storage.getMiscStorage().remove(REZKA_PROFILE);
   },
 
   async logout() {
+    requestGuard.reset();
+    airListCache.clear();
     cookiesManager.reset();
     // The WebView keeps a jar of its own -- whatever a bot check left in it belongs to
     // the session being signed out of, and the next solve should start from nothing.
@@ -681,6 +711,10 @@ const RezkaApi: RezkaApiInterface = {
         title: t('Awaiting'),
         path: '/announce',
       },
+      { id: 'films', path: '/films', title: t('Movies') },
+      { id: 'series', path: '/series', title: t('Series') },
+      { id: 'cartoons', path: '/cartoons', title: t('Cartoons') },
+      { id: 'animation', path: '/animation', title: t('Anime') },
     ];
   },
 
@@ -797,6 +831,7 @@ const RezkaApi: RezkaApiInterface = {
     }
 
     const cacheKey = `${this.getProvider()}|${path}|${page}|${key ?? ''}|${sort ?? ''}|${JSON.stringify(variables ?? {})}`;
+    const previous = airListCache.peek<ReturnType<typeof parseFilmsListRoot>>(cacheKey);
     if (isRefresh) {
       airListCache.delete(cacheKey);
     }
@@ -810,6 +845,9 @@ const RezkaApi: RezkaApiInterface = {
           variables
         );
       } catch (error) {
+        if (previous && error instanceof ForbiddenError) {
+          return previous;
+        }
         // an empty listing (a filter with no films, a page past the last one)
         // answers with a 404 -- an empty result, not a failure
         if (error instanceof NotFoundError) {
@@ -835,11 +873,11 @@ const RezkaApi: RezkaApiInterface = {
     });
   },
 
-  async getFilm(link) {
+  async getFilm(link, priority) {
     // the raw response is kept around: the player payload is only reachable by
     // string search (see below), and re-serializing the parsed tree to get it
     // back would rebuild the whole document for nothing
-    const res = await this.getRequest(link, {});
+    const res = await this.getRequest(link, {}, priority);
     const root = this.parseContent(res);
 
     // base data
@@ -878,7 +916,7 @@ const RezkaApi: RezkaApiInterface = {
               return {
                 text: node.rawText,
                 name: node.childNodes[0]?.rawText,
-                rating: Number(node.childNodes[2]?.rawText),
+                rating: Number(node.childNodes[2]?.rawText.replace(',', '.')),
                 votes: Number(node.childNodes[4]?.rawText.replace('(', '').replace(')', '').replaceAll(' ', '')),
                 link: parseHelpLink(rawLink),
               } as RatingInterface;
@@ -1132,7 +1170,7 @@ const RezkaApi: RezkaApiInterface = {
         rating: partRating.includes('dash') ? '0.00' : partRating,
         link: partLink,
       };
-    });
+    }).sort((a, b) => yearOf(a) - yearOf(b));
 
     film.related = root.querySelectorAll('.b-sidelist .b-content__inline_item').map(
       (el) => parseFilmCard(el)
@@ -1271,15 +1309,14 @@ const RezkaApi: RezkaApiInterface = {
   },
 
   async saveWatch(film, voice, currentTimeSec?: number) {
-    if (!canPersistServerWatch(getAirUxSettings())) {
+    if (currentTimeSec === undefined || !Number.isFinite(currentTimeSec) || currentTimeSec < 1
+        || !canPersistServerWatch(getAirUxSettings())) {
       return;
     }
 
     const { id: filmId } = film;
     const { id: voiceId } = voice;
-    const safeTime = currentTimeSec && currentTimeSec > 1
-      ? String(Math.floor(currentTimeSec))
-      : '1';
+    const safeTime = String(Math.floor(currentTimeSec));
 
     await this.postJson<JSONResult>('/ajax/send_save', {
       post_id: filmId,
@@ -1411,10 +1448,10 @@ const RezkaApi: RezkaApiInterface = {
     return parseFilmsListRoot(root);
   },
 
-  async searchSuggestions(query) {
+  async searchSuggestions(query, signal) {
     const res = await this.postRequest('/engine/ajax/search.php', {
       q: query,
-    });
+    }, signal);
 
     const root = this.parseContent(res);
     const suggestionsItems = root.querySelectorAll('li');

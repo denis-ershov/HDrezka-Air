@@ -13,13 +13,15 @@ import {
   AirEpisodeSubtitlePrefs,
   useAirSubtitleGlobalConfig,
 } from 'Air/subtitles/subtitleStore';
-import { extractSubtitleFromZipBytes } from 'Air/subtitles/zipExtractor';
+import { extractSubtitleFromZipBytes, readSubtitleResponse } from 'Air/subtitles/zipExtractor';
 import { ThemedButton } from 'Component/ThemedButton';
 import { ThemedOverlay } from 'Component/ThemedOverlay';
 import { ThemedOverlayRef } from 'Component/ThemedOverlay/ThemedOverlay.type';
 import { ThemedText } from 'Component/ThemedText';
+import { fetch as fetchStream } from 'expo/fetch';
 import { File, Paths } from 'expo-file-system';
 import { useThemedStyles } from 'Hooks/useThemedStyles';
+import { t } from 'i18n/translate';
 import { AirLanSubtitlePayload, extractAirZipSubtitle } from 'Modules/air-lan-bridge';
 import { RefObject, useCallback, useRef, useState } from 'react';
 import { ScrollView, View } from 'react-native';
@@ -35,6 +37,22 @@ export interface AirSubtitlesOverlayProps {
   onCuesLoaded: (slot: 'primary' | 'secondary', name: string, path: string, cues: AirSubtitleCue[]) => void;
   onClearCustom: () => void;
   onClose?: () => void;
+}
+
+function subtitleError(error: unknown) {
+  const message = error instanceof Error ? error.message : '';
+  if (message === 'SUBTITLE_SIZE_LIMIT') {
+    return `${t('Subtitle file too large') } (5 MB)`;
+  }
+
+  if (message === 'SUBTITLE_DOWNLOAD_FAILED') {
+    return t('Failed to download the file');
+  }
+  if (message === t('Air No subtitles in archive')) {
+    return message;
+  }
+
+  return /zip/i.test(message) ? t('Subtitle archive error') : t('Air Could not read downloaded subtitles');
 }
 
 const FPS_PRESETS: readonly AirFpsPreset[] = ['1:1', '23.976->25', '25->23.976'];
@@ -116,7 +134,7 @@ export function AirSubtitlesOverlay({
       let targetName = filename;
 
       if (filename.toLowerCase().endsWith('.zip')) {
-        const extracted = extractAirZipSubtitle(filePath, season ?? 0, episode ?? 0);
+        const extracted = await extractAirZipSubtitle(filePath, season ?? 0, episode ?? 0);
         if (extracted) {
           targetUri = `file://${extracted.filePath}`;
           targetName = extracted.filename;
@@ -124,14 +142,18 @@ export function AirSubtitlesOverlay({
           const zipBytes = await new File(targetUri).bytes();
           const fallback = extractSubtitleFromZipBytes(zipBytes, season, episode);
           if (!fallback) {
-            setStatus(`В архиве ${filename} не найдено подходящих субтитров.`);
+            setStatus(t('Air No compatible subtitles in {{v0}}', { v0: filename }));
 
             return;
           }
           const { text, encoding } = decodeSubtitleBytes(fallback.bytes);
           const cues = parseSubtitleCues(text, fallback.filename);
           onCuesLoaded(targetSlot, fallback.filename, targetUri, cues);
-          setStatus(`Извлечено ${cues.length} реплик (${encoding.toUpperCase()}): ${fallback.filename}`);
+          setStatus(t('Air {{v0}} cues ({{v1}})', {
+            v0: cues.length,
+            v1: encoding.toUpperCase(),
+            v2: fallback.filename,
+          }));
 
           return;
         }
@@ -142,15 +164,15 @@ export function AirSubtitlesOverlay({
       const cues = parseSubtitleCues(text, targetName);
 
       if (cues.length === 0) {
-        setStatus(`Не удалось распознать реплики в ${targetName}.`);
+        setStatus(t('Air Could not read subtitles in {{v0}}', { v0: targetName }));
 
         return;
       }
 
       onCuesLoaded(targetSlot, targetName, targetUri, cues);
-      setStatus(`Загружено ${cues.length} реплик (${encoding.toUpperCase()}): ${targetName}`);
+      setStatus(t('Air Loaded {{v0}} cues ({{v1}})', { v0: cues.length, v1: encoding.toUpperCase(), v2: targetName }));
     } catch (error) {
-      setStatus(`Ошибка чтения файла: ${(error as Error).message}`);
+      setStatus(t('Air File error', { v0: subtitleError(error) }));
     }
   }, [episode, onCuesLoaded, season, targetSlot]);
 
@@ -164,13 +186,13 @@ export function AirSubtitlesOverlay({
     }
 
     if (providers.length === 0) {
-      setStatus('Укажите API-ключ OpenSubtitles или SubDL в Настройках -> HDrezka Air.');
+      setStatus(t('Air Set an OpenSubtitles or SubDL API key in HDrezka Air settings'));
 
       return;
     }
 
     setSearching(true);
-    setStatus('Поиск субтитров...');
+    setStatus(t('Air Searching for subtitles'));
     try {
       const found = await searchAllSubtitleProviders(providers, {
         title: filmTitle,
@@ -179,9 +201,9 @@ export function AirSubtitlesOverlay({
         languages: globalConfig.preferredLanguages,
       });
       setResults(found.slice(0, 8));
-      setStatus(found.length > 0 ? `Найдено вариантов: ${found.length}` : 'Субтитры не найдены.');
-    } catch (error) {
-      setStatus(`Ошибка поиска: ${(error as Error).message}`);
+      setStatus(found.length > 0 ? t('Air Found {{v0}} options', { v0: found.length }) : t('Air No subtitles found'));
+    } catch {
+      setStatus(t('Air Search error', { v0: t('Network error') }));
     } finally {
       setSearching(false);
     }
@@ -198,35 +220,40 @@ export function AirSubtitlesOverlay({
       }
 
       if (!downloadUrl) {
-        setStatus('Не удалось получить ссылку скачивания от провайдера.');
+        setStatus(t('Air No download link from provider'));
 
         return;
       }
 
-      const response = await fetch(downloadUrl);
-      const buffer = new Uint8Array(await response.arrayBuffer());
+      const buffer = await readSubtitleResponse(await fetchStream(downloadUrl));
       let rawBytes: Uint8Array = buffer;
       let resolvedName = item.releaseName;
 
-      // SubDL часто отдаёт ZIP-архивы (magic bytes PK\x03\x04)
-      if (buffer.length >= 4 && buffer[0] === 0x50 && buffer[1] === 0x4b) {
+      if (buffer[0] === 0x50 && buffer[1] === 0x4b) {
         const tmpZip = new File(Paths.cache, `air_dl_${Date.now()}.zip`);
-        tmpZip.write(buffer);
-        const extracted = extractAirZipSubtitle(tmpZip.uri, season ?? 0, episode ?? 0);
-        if (extracted) {
-          rawBytes = await new File(`file://${extracted.filePath}`).bytes();
-          resolvedName = extracted.filename;
-        } else {
-          const fallback = extractSubtitleFromZipBytes(buffer, season, episode);
-          if (fallback) {
+        let subtitle: File | undefined;
+        try {
+          tmpZip.write(buffer);
+          const extracted = await extractAirZipSubtitle(tmpZip.uri, season ?? 0, episode ?? 0);
+          if (extracted) {
+            subtitle = new File(`file://${extracted.filePath}`);
+            rawBytes = await subtitle.bytes();
+            resolvedName = extracted.filename;
+          } else {
+            const fallback = extractSubtitleFromZipBytes(buffer, season, episode);
+            if (!fallback) {
+              throw new Error(t('Air No subtitles in archive'));
+            }
             rawBytes = fallback.bytes;
             resolvedName = fallback.filename;
           }
-        }
-        try {
-          tmpZip.delete();
-        } catch {
-          // ignore cleanup errors
+        } finally {
+          if (tmpZip.exists) {
+            tmpZip.delete();
+          }
+          if (subtitle?.exists) {
+            subtitle.delete();
+          }
         }
       }
 
@@ -234,12 +261,12 @@ export function AirSubtitlesOverlay({
       const cues = parseSubtitleCues(text, resolvedName);
       if (cues.length > 0) {
         onCuesLoaded(targetSlot, `${item.language.toUpperCase()} · ${resolvedName}`, downloadUrl, cues);
-        setStatus(`Применены субтитры: ${resolvedName}`);
+        setStatus(t('Air Applied subtitles', { v0: resolvedName }));
       } else {
-        setStatus('Не удалось разобрать реплики из скачанного файла.');
+        setStatus(t('Air Could not read downloaded subtitles'));
       }
     } catch (error) {
-      setStatus(`Ошибка загрузки: ${(error as Error).message}`);
+      setStatus(t('Air Download error', { v0: subtitleError(error) }));
     }
   }, [episode, globalConfig.openSubtitlesApiKey, onCuesLoaded, season, targetSlot]);
 
@@ -258,24 +285,24 @@ export function AirSubtitlesOverlay({
         contentContainerStyle={ styles.overlay }
       >
         <View style={ styles.container }>
-          <ThemedText style={ styles.title }>Субтитры HDrezka Air</ThemedText>
+          <ThemedText style={ styles.title }>{ t('Air HDrezka Air subtitles') }</ThemedText>
           <ThemedText style={ styles.subtitle }>
-            { `Основной: ${prefs.primaryName ?? 'штатные'} · Второй: ${prefs.secondaryName ?? 'выкл'}` }
+            { t('Air Primary', { v0: prefs.primaryName ?? t('Built-in'), v1: prefs.secondaryName ?? t('Off') }) }
           </ThemedText>
 
           <View style={ styles.row }>
             <ThemedButton
-              title={ `Слот: ${targetSlot === 'primary' ? 'Основной' : 'Второй (Dual)'}` }
+              title={ t('Air Track', { v0: targetSlot === 'primary' ? t('Primary') : t('Secondary') }) }
               style={ styles.btnFlex }
               onPress={ () => setTargetSlot((prev) => (prev === 'primary' ? 'secondary' : 'primary')) }
             />
             <ThemedButton
-              title="Загрузить по QR / LAN"
+              title={ t('Air Load via QR / LAN') }
               style={ styles.btnFlex }
               onPress={ () => lanRef.current?.open() }
             />
             <ThemedButton
-              title={ searching ? 'Поиск...' : 'Найти онлайн' }
+              title={ searching ? t('Air Searching') : t('Air Search online') }
               style={ styles.btnFlex }
               disabled={ searching }
               onPress={ handleOnlineSearch }
@@ -283,14 +310,29 @@ export function AirSubtitlesOverlay({
           </View>
 
           <ThemedText style={ styles.sectionLabel }>
-            { `Задержка: ${prefs.offsetMs > 0 ? `+${prefs.offsetMs}` : prefs.offsetMs} мс · FPS: ${prefs.fpsPreset}` }
+            { t('Air Delay', { v0: prefs.offsetMs > 0 ? `+${prefs.offsetMs}` : prefs.offsetMs, v1: prefs.fpsPreset }) }
           </ThemedText>
           <View style={ styles.row }>
-            <ThemedButton title="-500 мс" onPress={ () => onUpdatePrefs({ offsetMs: prefs.offsetMs - 500 }) } />
-            <ThemedButton title="-50 мс" onPress={ () => onUpdatePrefs({ offsetMs: prefs.offsetMs - 50 }) } />
-            <ThemedButton title="Сброс 0" onPress={ () => onUpdatePrefs({ offsetMs: 0, fpsPreset: '1:1' }) } />
-            <ThemedButton title="+50 мс" onPress={ () => onUpdatePrefs({ offsetMs: prefs.offsetMs + 50 }) } />
-            <ThemedButton title="+500 мс" onPress={ () => onUpdatePrefs({ offsetMs: prefs.offsetMs + 500 }) } />
+            <ThemedButton
+              title={ t('Air −500 ms') }
+              onPress={ () => onUpdatePrefs({ offsetMs: prefs.offsetMs - 500 }) }
+            />
+            <ThemedButton
+              title={ t('Air −50 ms') }
+              onPress={ () => onUpdatePrefs({ offsetMs: prefs.offsetMs - 50 }) }
+            />
+            <ThemedButton
+              title={ t('Air Reset to zero') }
+              onPress={ () => onUpdatePrefs({ offsetMs: 0, fpsPreset: '1:1' }) }
+            />
+            <ThemedButton
+              title={ t('Air +50 ms') }
+              onPress={ () => onUpdatePrefs({ offsetMs: prefs.offsetMs + 50 }) }
+            />
+            <ThemedButton
+              title={ t('Air +500 ms') }
+              onPress={ () => onUpdatePrefs({ offsetMs: prefs.offsetMs + 500 }) }
+            />
             <ThemedButton title={ `FPS: ${prefs.fpsPreset}` } onPress={ cycleFps } />
           </View>
 
@@ -310,12 +352,12 @@ export function AirSubtitlesOverlay({
 
           <View style={ styles.row }>
             <ThemedButton
-              title="Отключить внешние"
+              title={ t('Air Disable external subtitles') }
               style={ styles.btnFlex }
               onPress={ onClearCustom }
             />
             <ThemedButton
-              title="Закрыть"
+              title={ t('Air Close') }
               autofocus
               style={ styles.btnFlex }
               onPress={ () => overlayRef.current?.close() }

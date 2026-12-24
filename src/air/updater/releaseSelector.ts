@@ -118,3 +118,45 @@ export function parseGitHubReleaseUpdate(
     releasePageUrl: release.html_url,
   };
 }
+
+/**
+ * Извлекает ожидаемую SHA-256 контрольную сумму для указанного APK-файла (или URL)
+ * из текста файла формата `sha256sum` (`<64-hex>  <filename>` или `<64-hex> *<filename>`).
+ */
+export function parseSha256ForAsset(
+  checksumsText: string,
+  apkUrlOrName: string
+): string | null {
+  const cleanTarget = apkUrlOrName
+    .split('?')[0]
+    .split('#')[0]
+    .replace(/\\/g, '/')
+    .split('/')
+    .pop()
+    ?.trim()
+    .toLowerCase();
+
+  if (!cleanTarget) {
+    return null;
+  }
+
+  for (const rawLine of checksumsText.split(/\r?\n/)) {
+    const line = rawLine.trim();
+    if (!line || line.startsWith('#')) {
+      continue;
+    }
+
+    const match = /^([0-9a-fA-F]{64})\s+\*?(.+)$/.exec(line);
+    if (!match) {
+      continue;
+    }
+
+    const hash = match[1].toLowerCase();
+    const fileName = match[2].trim().replace(/\\/g, '/').split('/').pop()?.toLowerCase();
+    if (fileName === cleanTarget) {
+      return hash;
+    }
+  }
+
+  return null;
+}

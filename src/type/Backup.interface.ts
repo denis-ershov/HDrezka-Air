@@ -1,8 +1,10 @@
 import type { ApiInterfaceConfig } from 'Api/type';
+import type { SavedTime } from 'Component/Player/Player.type';
 import type { DeviceConfigType } from 'src/config';
+import type { displayPreferences } from 'Util/Backup/playback';
 
 import { LocalCommentInterface } from './LocalComment.interface';
-import { LocalBookmarksBlob } from './LocalLibrary.interface';
+import { LocalBookmarksBlob, LocalHistoryItemInterface } from './LocalLibrary.interface';
 import { NotificationItemInterface } from './Notification.interface';
 
 /**
@@ -18,6 +20,8 @@ export enum BACKUP_SECTION {
   SETTINGS_PLAYER = 'settingsPlayer',
   SETTINGS_OTHER = 'settingsOther',
   BOOKMARKS = 'bookmarks',
+  HISTORY = 'history',
+  PROGRESS = 'progress',
   COMMENTS = 'comments',
   NOTIFICATIONS = 'notifications',
 }
@@ -37,6 +41,7 @@ export interface BackupSettingsInterface {
   service?: Partial<ApiInterfaceConfig>;
   /** interface language, stored on its own -- the Appearance group only */
   language?: string;
+  display?: ReturnType<typeof displayPreferences>;
   /** player quality, stored on its own -- the Player group only */
   playerQuality?: string;
 }
@@ -48,6 +53,8 @@ export interface BackupDataInterface {
   [BACKUP_SECTION.SETTINGS_PLAYER]?: BackupSettingsInterface;
   [BACKUP_SECTION.SETTINGS_OTHER]?: BackupSettingsInterface;
   [BACKUP_SECTION.BOOKMARKS]?: LocalBookmarksBlob;
+  [BACKUP_SECTION.HISTORY]?: LocalHistoryItemInterface[];
+  [BACKUP_SECTION.PROGRESS]?: SavedTime[];
   [BACKUP_SECTION.COMMENTS]?: LocalCommentInterface[];
   [BACKUP_SECTION.NOTIFICATIONS]?: NotificationItemInterface[];
 }

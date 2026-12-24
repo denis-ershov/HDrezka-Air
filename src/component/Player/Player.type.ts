@@ -88,6 +88,7 @@ export interface PlayerComponentProps {
   openBookmarksOverlay: () => void;
   handleLockControls: () => void;
   handleShare: () => void;
+  openOverlay: () => void;
   closeOverlay: () => void;
   onBookmarkChange: (film: FilmInterface) => void;
   backwardToStart: () => void;

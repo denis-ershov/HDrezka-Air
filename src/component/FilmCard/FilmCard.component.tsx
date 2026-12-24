@@ -1,3 +1,4 @@
+import { PosterBadges } from 'Air/components/PosterBadges';
 import { ThemedImage } from 'Component/ThemedImage';
 import { ThemedText } from 'Component/ThemedText';
 import { useThemedStyles } from 'Hooks/useThemedStyles';
@@ -12,6 +13,7 @@ import { FilmCardComponentProps } from './FilmCard.type';
 
 export function FilmCardComponent({
   filmCard,
+  isFocused = false,
   style,
   isHidden,
 }: FilmCardComponentProps) {
@@ -63,7 +65,10 @@ export function FilmCardComponent({
 
   const renderAdditionContainer = () => (
     <View style={ styles.additionContainer }>
-      { renderType() }
+      <View>
+        { renderType() }
+        <PosterBadges card={ filmCard } active={ isFocused } />
+      </View>
       { renderFilmAdditionalText() }
     </View>
   );

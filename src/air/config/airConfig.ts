@@ -4,7 +4,7 @@
  * при синхронизации с upstream-репозиторием Lumen.
  */
 
-export type PerformanceProfile = 'auto' | 'lite' | 'balanced' | 'quality';
+export type PerformanceProfile = 'auto' | 'ultra_lite' | 'lite' | 'balanced' | 'quality';
 
 export interface AirFeatureFlags {
   /**
@@ -24,6 +24,9 @@ export interface AirFeatureFlags {
 
 export const AIR_APP_NAME = 'HDrezka Air';
 export const AIR_APP_PACKAGE = 'com.hdrezkaair.app';
+/** Ожидаемый SHA-256 отпечаток постоянного release-сертификата HDrezka Air (A4). */
+export const AIR_RELEASE_CERT_SHA256 =
+  'c543a3190198d1154101152bb06fd73c443bc257546d6e4338491e93613f53aa';
 
 export const AIR_FEATURES: AirFeatureFlags = {
   enableVideoDownloads: false,

@@ -1,3 +1,5 @@
+import { ordered } from 'Air/ux/catalog';
+import { useAirUxSettings } from 'Air/ux/uxSettingsStore';
 import { useFilmPager } from 'Component/FilmPager/useFilmPager';
 import { useConfigContext, useIsTV } from 'Context/ConfigContext';
 import { useServiceContext } from 'Context/ServiceContext';
@@ -13,7 +15,9 @@ export function HomeScreenContainer() {
   const { homeDefaultTab } = useConfigContext();
   const isTV = useIsTV();
   const sortingOptions = useMemo(() => currentService.getFilmSortingOptions(), [currentService]);
-  const menuItems = useMemo(() => currentService.getHomeMenu(), [currentService]);
+  const { homeOrder, hiddenTabs } = useAirUxSettings();
+  const menuItems = useMemo(() => ordered(currentService.getHomeMenu(), homeOrder, hiddenTabs),
+    [currentService, homeOrder, hiddenTabs]);
 
   // the configured tab can be missing after a provider change, so it falls back to the first one
   const initialIndex = useMemo(() => {

@@ -29,6 +29,7 @@ import { useConfigContext } from 'Context/ConfigContext';
 import { usePlayerContext } from 'Context/PlayerContext';
 import { LinearGradient } from 'expo-linear-gradient';
 import { useLatest } from 'Hooks/useLatest';
+import { usePictureInPicture } from 'Hooks/usePictureInPicture';
 import { useRestartableTimeout } from 'Hooks/useRestartableTimeout';
 import { useThemedStyles } from 'Hooks/useThemedStyles';
 import { t } from 'i18n/translate';
@@ -41,6 +42,7 @@ import ListVideo from 'lucide-react-native/icons/list-video';
 import Maximize2 from 'lucide-react-native/icons/maximize-2';
 import MessageSquareText from 'lucide-react-native/icons/message-square-text';
 import Pause from 'lucide-react-native/icons/pause';
+import PictureInPicture2 from 'lucide-react-native/icons/picture-in-picture-2';
 import Play from 'lucide-react-native/icons/play';
 import Server from 'lucide-react-native/icons/server';
 import Settings2 from 'lucide-react-native/icons/settings-2';
@@ -196,6 +198,7 @@ export function PlayerComponent({
   handleAutomaticCDNChange,
   openBookmarksOverlay,
   openCommentsOverlay,
+  openOverlay,
   closeOverlay,
   onBookmarkChange,
   backwardToStart,
@@ -212,6 +215,7 @@ export function PlayerComponent({
   const { theme } = useAppTheme();
   const styles = useThemedStyles(componentStyles);
   const { focusedElement, updateFocusedElement } = usePlayerContext();
+  const { ref: pipRef, enter: enterPip, isSupported: pipSupported } = usePictureInPicture(isPlaying);
   const [showControls, setShowControls] = useState(false);
   const [hideActions, setHideActions] = useState(false);
   const [isScrubbing, setIsScrubbing] = useState(false);
@@ -663,6 +667,16 @@ export function PlayerComponent({
             focusKey={ TOP_ACTION_FOCUS_KEY }
             onInteraction={ handleUserInteraction }
           />
+          { pipSupported && (
+            <PlayerTopAction
+              IconComponent={ PictureInPicture2 }
+              action={ () => {
+                closeControls();
+                setTimeout(enterPip, PLAYER_CONTROLS_ANIMATION + 32);
+              } }
+              onInteraction={ handleUserInteraction }
+            />
+          ) }
           { film.hasSeasons && (
             <>
               <PlayerTopAction
@@ -780,7 +794,10 @@ export function PlayerComponent({
             ) }
             <PlayerBottomAction
               IconComponent={ SubtitlesIcon }
-              action={ () => airSubtitlesOverlayRef.current?.open() }
+              action={ () => {
+                openOverlay();
+                airSubtitlesOverlayRef.current?.open();
+              } }
               onInteraction={ handleUserInteraction }
             />
             { !isOffline && (
@@ -1054,11 +1071,12 @@ export function PlayerComponent({
       ] }
     >
       <VideoView
+        ref={ pipRef }
         style={ styles.video }
         player={ player }
         resizeMode={ selectedAspectRatio }
         controls={ false }
-        pictureInPicture={ false }
+        pictureInPicture={ pipSupported }
       />
       <AirDualSubtitlesLayer
         primaryCues={ airPrimaryCues }
@@ -1071,7 +1089,6 @@ export function PlayerComponent({
         onSkipSeconds={ (sec) => rewindPosition(RewindDirection.FORWARD, sec) }
       />
       <AirPlayerStatsHud />
-      { renderError() }
       { renderTapSurface() }
       { renderBackground() }
       { renderControls() }

@@ -1,3 +1,4 @@
+import { PosterBadges } from 'Air/components/PosterBadges';
 import { usePerformanceSettings } from 'Air/performance/usePerformanceSettings';
 import { ThemedImage } from 'Component/ThemedImage';
 import { ThemedText } from 'Component/ThemedText';
@@ -63,10 +64,11 @@ export function FilmCardComponent({
 
   const renderPoster = () => (
     <ThemedImage
-      style={ [
-        styles.poster,
-        isPendingRelease && styles.posterPendingRelease,
-      ] }
+      style={
+        isPendingRelease
+          ? [styles.poster, styles.posterPendingRelease]
+          : styles.poster
+      }
       src={ poster }
       // HDrezka Air: политика кэша и transition управляются профилем производительности
       // (в Lite используется 'disk' и 0ms transition для экономии RAM на 1-2 ГБ ТВ).
@@ -76,7 +78,10 @@ export function FilmCardComponent({
 
   const renderAdditionContainer = () => (
     <View style={ styles.additionContainer }>
-      { renderType() }
+      <View>
+        { renderType() }
+        <PosterBadges card={ filmCard } active={ isFocused } />
+      </View>
       { renderFilmAdditionalText() }
     </View>
   );

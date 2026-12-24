@@ -12,6 +12,7 @@ import { t } from 'i18n/translate';
 import { AirLanLoginPayload } from 'Modules/air-lan-bridge';
 import { useCallback, useRef } from 'react';
 import { View } from 'react-native';
+import NotificationStore from 'Store/Notification.store';
 
 import { componentStyles } from './LoginForm.style.atv';
 import { LoginFormComponentProps } from './LoginForm.type';
@@ -37,19 +38,16 @@ export function LoginFormComponent({
   }, [handleLogin]);
 
   const handleLanLogin = useCallback(async ({ username, password, mirror }: AirLanLoginPayload) => {
-    if (mirror) {
-      await updateProvider(mirror);
-    }
-
-    if (username && password) {
-      await handleLogin(username, password);
-
-      return;
-    }
-
-    if (username) {
-      loginRef.current.username = username;
-      overlayRef.current?.open();
+    try {
+      NotificationStore.displayMessage(t('Signing in…'));
+      if (mirror) {
+        await updateProvider(mirror);
+      }
+      if (username && password) {
+        await handleLogin(username, password);
+      }
+    } catch (error) {
+      NotificationStore.displayError(error as Error);
     }
   }, [handleLogin, updateProvider]);
 
@@ -68,7 +66,7 @@ export function LoginFormComponent({
         autofocus={ autofocus }
       />
       <ThemedButton
-        title="Вход по QR / LAN"
+        title={ t('Air Sign in via QR / LAN') }
         onPress={ () => lanOverlayRef?.current?.open() }
       />
     </>

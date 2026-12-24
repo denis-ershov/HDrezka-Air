@@ -71,15 +71,17 @@ export const BookmarksOverlayComponent = ({
 
   const renderList = () => (
     <>
-      <ThemedMultiList
-        header={ t('Bookmarks') }
-        data={ items }
-        onChange={ postBookmark }
-        noItemsTitle={ t('No bookmarks group') }
-        noItemsSubtitle={ isLocalLibrary
-          ? t('Create a category to start bookmarking')
-          : t('Go to site and create bookmarks group') }
-      />
+      <View style={ { flexShrink: 1 } }>
+        <ThemedMultiList
+          header={ t('Bookmarks') }
+          data={ items }
+          onChange={ postBookmark }
+          noItemsTitle={ t('No bookmarks group') }
+          noItemsSubtitle={ isLocalLibrary
+            ? t('Create a category to start bookmarking')
+            : t('Go to site and create bookmarks group') }
+        />
+      </View>
       { isLocalLibrary && (
         <View style={ styles.actions }>
           <ThemedButton

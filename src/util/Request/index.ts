@@ -1,3 +1,4 @@
+import { ForbiddenError } from 'Air/network/requestGuard';
 import { t } from 'i18n/translate';
 import { customFetch } from 'Util/Fetch';
 
@@ -42,12 +43,13 @@ export const formatURI = (query: string, variables: Variables, url: string): str
 export const getFetch = (
   uri: string,
   headers: HeadersInit,
-  signal?: AbortSignal
+  signal?: AbortSignal,
+  interactive = true
 ): Promise<Response> => customFetch(uri, {
   method: 'GET',
   signal,
   headers,
-});
+}, false, interactive);
 
 export const postFetch = (
   uri: string,
@@ -74,7 +76,7 @@ export const handleRequestError = (response: Response): void => {
   }
 
   if (response.status === 403) {
-    throw new Error(t('You are blocked'));
+    throw new ForbiddenError(t('You are blocked'));
   }
 
   if (response.status === 404) {
@@ -87,7 +89,8 @@ export const executeGet = async (
   endpoint: string,
   headers: HeadersInit,
   params: Variables,
-  signal?: AbortSignal
+  signal?: AbortSignal,
+  interactive = true
 ): Promise<string> => {
   const uri = formatURI(query, params, endpoint);
 
@@ -96,7 +99,7 @@ export const executeGet = async (
       'Content-Type': 'application/json',
       'Accept': 'application/json',
       ...headers,
-    }, signal);
+    }, signal, interactive);
 
     handleRequestError(response);
 
@@ -106,7 +109,7 @@ export const executeGet = async (
   } catch (error) {
     // kept as is, callers check for it -- everything else keeps the stringified
     // shape the connection error handler matches on
-    if (error instanceof NotFoundError) {
+    if (error instanceof NotFoundError || error instanceof ForbiddenError || signal?.aborted) {
       throw error;
     }
 
@@ -147,7 +150,7 @@ export const executePostFormData = async (
   } catch (error) {
     // kept as is, callers check for it -- everything else keeps the stringified
     // shape the connection error handler matches on
-    if (error instanceof NotFoundError) {
+    if (error instanceof NotFoundError || error instanceof ForbiddenError || signal?.aborted) {
       throw error;
     }
 
@@ -180,7 +183,7 @@ export const executePostJson = async (
   } catch (error) {
     // kept as is, callers check for it -- everything else keeps the stringified
     // shape the connection error handler matches on
-    if (error instanceof NotFoundError) {
+    if (error instanceof NotFoundError || error instanceof ForbiddenError || signal?.aborted) {
       throw error;
     }
 
@@ -225,7 +228,7 @@ export const executePostEncoded = async (
   } catch (error) {
     // kept as is, callers check for it -- everything else keeps the stringified
     // shape the connection error handler matches on
-    if (error instanceof NotFoundError) {
+    if (error instanceof NotFoundError || error instanceof ForbiddenError || signal?.aborted) {
       throw error;
     }
 

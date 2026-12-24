@@ -13,6 +13,7 @@ export const ThemedPressableComponent = ({
   style,
   contentStyle,
   disabled,
+  disableRipple,
   mode = 'light',
   pressDelay = 50,
   topAdditionalElement,
@@ -54,7 +55,7 @@ export const ThemedPressableComponent = ({
         onPress={ onPress }
         onLongPress={ onLongPress }
         disabled={ disabled }
-        android_ripple={ {
+        android_ripple={ disableRipple ? undefined : {
           color: mode === 'light' ? theme.colors.pressableHighlight : theme.colors.pressableHighlightOpposite,
         } }
         unstable_pressDelay={ pressDelay }

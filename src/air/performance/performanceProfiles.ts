@@ -41,6 +41,25 @@ export interface PerformanceSettings {
 const MB = 1024 * 1024;
 
 export const PERFORMANCE_PROFILES: Record<ResolvedPerformanceProfile, PerformanceSettings> = {
+  ultra_lite: {
+    profile: 'ultra_lite',
+    disableCardAnimations: true,
+    imageTransitionMs: 0,
+    imageCachePolicy: 'disk',
+    posterMaxDecodeWidth: 180,
+    posterMaxConcurrentLoads: 2,
+    gridDrawDistanceRows: 0.75,
+    detachInactiveScreens: true,
+    clearImageMemoryOnPlayerOpen: true,
+    playerBuffer: {
+      minBufferMs: 8000,
+      maxBufferMs: 18000,
+      bufferForPlaybackMs: 1500,
+      bufferForPlaybackAfterRebufferMs: 2500,
+      backBufferMs: 5000,
+      targetBufferBytes: 12 * MB,
+    },
+  },
   lite: {
     profile: 'lite',
     disableCardAnimations: true,
@@ -63,10 +82,10 @@ export const PERFORMANCE_PROFILES: Record<ResolvedPerformanceProfile, Performanc
   balanced: {
     profile: 'balanced',
     disableCardAnimations: false,
-    imageTransitionMs: 100,
-    imageCachePolicy: 'memory-disk',
+    imageTransitionMs: 0,
+    imageCachePolicy: 'disk',
     posterMaxDecodeWidth: 360,
-    posterMaxConcurrentLoads: 6,
+    posterMaxConcurrentLoads: 4,
     gridDrawDistanceRows: 1.5,
     detachInactiveScreens: true,
     clearImageMemoryOnPlayerOpen: true,

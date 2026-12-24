@@ -1,4 +1,5 @@
 import { useQueries, useQueryClient } from '@tanstack/react-query';
+import { uniqueCards } from 'Air/ux/catalog';
 import { DropdownItem } from 'Component/ThemedDropdown/ThemedDropdown.type';
 import { useNetworkContext } from 'Context/NetworkContext';
 import { useCallback, useMemo, useRef, useState } from 'react';
@@ -67,7 +68,7 @@ export function useFilmPager({
           const isRefresh = !!refreshingRef.current[menuItem.id];
           const { films, totalPages } = await fetchFilms(menuItem, 1, sort, isRefresh);
 
-          return { films, currentPage: 1, totalPages };
+          return { films: uniqueCards(films), currentPage: 1, totalPages };
         },
         initialData: () => {
           const initialFilms = getInitialFilms?.(menuItem);
@@ -130,7 +131,7 @@ export function useFilmPager({
       const { films, totalPages } = await fetchFilms(menuItem, nextPage, sort);
 
       queryClient.setQueryData<FilmPagerQueryData>(itemKey, (prev) => ({
-        films: (prev?.films ?? []).concat(films),
+        films: uniqueCards((prev?.films ?? []).concat(films)),
         currentPage: nextPage,
         totalPages,
       }));

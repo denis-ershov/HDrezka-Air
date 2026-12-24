@@ -120,7 +120,7 @@ export interface ApiInterface {
     params?: ApiParams,
     sort?: string
   ) => Promise<FilmListInterface>;
-  getFilm: (link: string) => Promise<FilmInterface | null>;
+  getFilm: (link: string, priority?: 'foreground' | 'background') => Promise<FilmInterface | null>;
   getFilmTrailer: (filmId: string) => Promise<string | null>;
   getFilmSeasons: (film: FilmInterface, voice: FilmVoiceInterface) => Promise<FilmVoiceInterface>;
   getFilmStreamsByVoice: (
@@ -145,7 +145,8 @@ export interface ApiInterface {
 
   // search
   search: (query: string, page: number) => Promise<FilmListInterface>;
-  searchSuggestions: (query: string) => Promise<string[]>;
+  clearChallengeCookies: () => Promise<void>;
+  searchSuggestions: (query: string, signal?: AbortSignal) => Promise<string[]>;
   loadAdditionalContent: () => Promise<SearchableCategoryInterface[]>;
 
   // comments

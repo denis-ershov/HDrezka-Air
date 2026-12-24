@@ -1,6 +1,6 @@
 import { reactNativeWebCookies } from 'Modules/react-native-web-cookies';
 import NotificationStore from 'Store/Notification.store';
-import { cookiesManager } from 'Util/Cookies';
+import { clearChallengeCookies, cookiesManager } from 'Util/Cookies';
 import { headerValue } from 'Util/Misc';
 import { storage } from 'Util/Storage';
 import { getUrlOrigin } from 'Util/Url';
@@ -140,12 +140,7 @@ export function hasClearanceCookie(hostname: string): boolean {
  * the strength of the very cookie that just failed.
  */
 function dropCloudflareCookies(hostname: string): void {
-  const jar = cookiesManager.get(hostname) || {};
-  const remaining = Object.fromEntries(
-    Object.entries(jar).filter(([name]) => !isCloudflareCookie(name))
-  );
-
-  cookiesManager.set(hostname, remaining);
+  clearChallengeCookies(hostname);
 }
 
 /**
@@ -311,6 +306,15 @@ async function doSolve(
 }
 
 /** Drops the WebView's own store, for a sign-out. */
+export async function resetChallenge(hostname: string) {
+  clearChallengeCookies(hostname);
+  const misc = storage.getMiscStorage();
+  const agents = misc.load<Record<string, string>>(CLEARANCE_USER_AGENT_KEY) ?? {};
+  delete agents[hostname];
+  misc.save(CLEARANCE_USER_AGENT_KEY, agents);
+  await clearWebCookies();
+}
+
 export function clearWebCookies(): Promise<boolean> {
   return reactNativeWebCookies.clearCookies();
 }

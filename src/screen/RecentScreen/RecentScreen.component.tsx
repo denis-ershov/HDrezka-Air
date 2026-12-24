@@ -1,3 +1,4 @@
+import { RecentAlerts } from 'Air/components/RecentAlerts';
 import { ConfirmOverlay } from 'Component/ConfirmOverlay';
 import { InfoBlock } from 'Component/InfoBlock';
 import { LoginForm } from 'Component/LoginForm';
@@ -194,6 +195,7 @@ export function RecentScreenComponent({
 
   return (
     <Page>
+      <RecentAlerts />
       { renderConfirmOverlay() }
       { renderContent() }
     </Page>

@@ -1,3 +1,5 @@
+import { ordered } from 'Air/ux/catalog';
+import { useAirUxSettings } from 'Air/ux/uxSettingsStore';
 import { useFocusEffect } from '@react-navigation/native';
 import { useConfigContext } from 'Context/ConfigContext';
 import { useServiceContext } from 'Context/ServiceContext';
@@ -63,9 +65,11 @@ export function SettingsScreenContainer() {
     [currentService]
   );
 
+  const { homeOrder, hiddenTabs } = useAirUxSettings();
   const homeMenuOptions = useMemo(
-    () => currentService.getHomeMenu().map(({ id, title }) => ({ value: id, label: title })),
-    [currentService]
+    () => ordered(currentService.getHomeMenu(), homeOrder, hiddenTabs)
+      .map(({ id, title }) => ({ value: id, label: title })),
+    [currentService, homeOrder, hiddenTabs]
   );
 
   const downloadsPathOptions = useMemo(

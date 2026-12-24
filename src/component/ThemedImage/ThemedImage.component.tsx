@@ -1,14 +1,21 @@
-import { airPosterQueue } from 'Air/cache/posterQueue';
+import { airPosterQueue, PosterLoadLease } from 'Air/cache/posterQueue';
 import { usePerformanceSettings } from 'Air/performance/usePerformanceSettings';
 import { Image } from 'expo-image';
 import { useThemedStyles } from 'Hooks/useThemedStyles';
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { View } from 'react-native';
 
 import { componentStyles } from './ThemedImage.style';
 import { ThemedImageProps } from './ThemedImage.type';
 
-export const ThemedImageComponent = ({
+/**
+ * Оптимизированный рендер постеров для FlashList (Air Engine B1):
+ * - сохраняет нативный рециклинг `FlashList` + `expo-image` (`recyclingKey={src}`) без размонтирования View;
+ * - выдаёт URI изображению только после фактического резервирования слота в `airPosterQueue`;
+ * - каждый слот привязан к конкретному `src` и освобождается ровно один раз (защита от запоздалых `onLoadEnd`);
+ * - мемоизирован через `memo` и `useMemo(imageSource)`, чтобы смена фокуса карточки не перерендеривала `Image`.
+ */
+export const ThemedImageComponent = memo(({
   src,
   style,
   blurRadius,
@@ -24,44 +31,54 @@ export const ThemedImageComponent = ({
   const perf = usePerformanceSettings();
   const effectiveTransition = transition ?? perf.imageTransitionMs;
   const effectiveCachePolicy = cachePolicy ?? perf.imageCachePolicy;
-  const [readyToLoad, setReadyToLoad] = useState(false);
-  const acquiredRef = useRef(false);
+
+  // URI передаётся в `<Image>` только после фактического получения слота очереди.
+  const [allowedSrc, setAllowedSrc] = useState<string | undefined>(undefined);
+  const activeLeaseRef = useRef<{ src: string; lease: PosterLoadLease } | null>(null);
 
   useEffect(() => {
-    let active = true;
-    const { promise, cancel } = airPosterQueue.acquire(perf.posterMaxConcurrentLoads);
+    if (!src) {
+      return undefined;
+    }
 
-    promise.then(() => {
+    let active = true;
+    const lease = airPosterQueue.acquire(perf.posterMaxConcurrentLoads);
+    const entry = { src, lease };
+
+    lease.promise.then(() => {
       if (!active) {
-        airPosterQueue.release(perf.posterMaxConcurrentLoads);
+        lease.release();
 
         return;
       }
-      acquiredRef.current = true;
-      setReadyToLoad(true);
+      activeLeaseRef.current = entry;
+      setAllowedSrc((prev) => (prev === src ? prev : src));
     });
 
     return () => {
       active = false;
-      cancel();
-      if (acquiredRef.current) {
-        acquiredRef.current = false;
-        airPosterQueue.release(perf.posterMaxConcurrentLoads);
+      if (activeLeaseRef.current === entry) {
+        activeLeaseRef.current = null;
       }
+      lease.release();
     };
   }, [src, perf.posterMaxConcurrentLoads]);
 
   const handleLoadEnd = useCallback(() => {
-    if (acquiredRef.current) {
-      acquiredRef.current = false;
-      airPosterQueue.release(perf.posterMaxConcurrentLoads);
+    const current = activeLeaseRef.current;
+    // Освобождаем только слот текущего `src`, чтобы запоздалый колбэк от предыдущей карточки не затронул новую.
+    if (current && current.src === src) {
+      activeLeaseRef.current = null;
+      current.lease.release();
     }
     onLoadEnd?.();
-  }, [onLoadEnd, perf.posterMaxConcurrentLoads]);
+  }, [onLoadEnd, src]);
 
-  const imageSource = readyToLoad && src
-    ? { uri: src, width: perf.posterMaxDecodeWidth }
-    : undefined;
+  const activeUri = src && allowedSrc === src ? src : undefined;
+  const imageSource = useMemo(
+    () => (activeUri ? { uri: activeUri, width: perf.posterMaxDecodeWidth } : undefined),
+    [activeUri, perf.posterMaxDecodeWidth]
+  );
 
   return (
     <View style={ [styles.container, style] }>
@@ -81,6 +98,6 @@ export const ThemedImageComponent = ({
       />
     </View>
   );
-};
+});
 
 export default ThemedImageComponent;

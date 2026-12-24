@@ -138,4 +138,29 @@ export class AirCdnFailoverManager {
   }
 }
 
+export type PlaybackErrorCategory = 'access' | 'decoder' | 'network';
+
+/**
+ * Классифицирует ошибку воспроизведения Media3 / сети (Air Player C1):
+ * - `'access'`: 401/403/forbidden/unauthorized — повторы запрещены.
+ * - `'decoder'`: ошибки кодека/рендерера/DRM — однократный fallback качества без CDN-шторма.
+ * - `'network'`: таймаут, обрыв соединения, 5xx, IOException — допустим ограниченный CDN failover.
+ */
+export function classifyPlaybackError(message?: string): PlaybackErrorCategory {
+  if (!message) {
+    return 'network';
+  }
+
+  const lower = message.toLowerCase();
+  if (/(^|\D)(401|403)(\D|$)|forbidden|unauthorized|access denied|premium required/.test(lower)) {
+    return 'access';
+  }
+
+  if (/decoder|codec|mediacodec|exoplayback.*renderer|format.*unsupported|video.*surface/.test(lower)) {
+    return 'decoder';
+  }
+
+  return 'network';
+}
+
 export const airCdnFailover = new AirCdnFailoverManager();

@@ -58,16 +58,6 @@ function saveJson<T>(key: string, value: T): void {
   }
 }
 
-function loadSecureJson<T>(key: string): T | null {
-  try {
-    const raw = storage.getSecureStorage().loadString(key);
-
-    return raw ? (JSON.parse(raw) as T) : null;
-  } catch {
-    return null;
-  }
-}
-
 function saveSecureJson<T>(key: string, value: T): boolean {
   try {
     const raw = JSON.stringify(value);
@@ -78,18 +68,45 @@ function saveSecureJson<T>(key: string, value: T): boolean {
   }
 }
 
-export function getAirSubtitleGlobalConfig(): AirSubtitleGlobalConfig {
-  const saved = loadSecureJson<Partial<AirSubtitleGlobalConfig>>(GLOBAL_CONFIG_KEY);
+function readGlobalConfig(): AirSubtitleGlobalConfig | null {
+  const secure = storage.readSecret(GLOBAL_CONFIG_KEY);
+  if (secure === undefined) {
+    return null;
+  }
 
-  return {
-    ...DEFAULT_GLOBAL_CONFIG,
-    ...(saved ?? {}),
-  };
+  const misc = storage.getMiscStorage();
+  const legacy = misc.loadString(GLOBAL_CONFIG_KEY);
+  try {
+    const raw = secure ?? legacy;
+    const saved = raw === null ? {} : JSON.parse(raw);
+    if (!saved || typeof saved !== 'object' || Array.isArray(saved)) {
+      return null;
+    }
+    const config = { ...DEFAULT_GLOBAL_CONFIG, ...saved };
+    if (legacy !== null) {
+      if (secure === null && !saveSecureJson(GLOBAL_CONFIG_KEY, config)) {
+        return null;
+      }
+      misc.remove(GLOBAL_CONFIG_KEY);
+    }
+
+    return config;
+  } catch {
+    return null;
+  }
+}
+
+export function getAirSubtitleGlobalConfig(): AirSubtitleGlobalConfig {
+  return readGlobalConfig() ?? { ...DEFAULT_GLOBAL_CONFIG };
 }
 
 export function updateAirSubtitleGlobalConfig(patch: Partial<AirSubtitleGlobalConfig>): boolean {
+  const current = readGlobalConfig();
+  if (!current) {
+    return false;
+  }
   const next = {
-    ...getAirSubtitleGlobalConfig(),
+    ...current,
     ...patch,
   };
   if (!saveSecureJson(GLOBAL_CONFIG_KEY, next)) {

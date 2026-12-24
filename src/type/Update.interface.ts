@@ -9,4 +9,6 @@ export interface UpdateInterface {
   downloadAndroidUrl: string;
   /** Per-architecture APKs, keyed by Android ABI ('arm64-v8a', 'armeabi-v7a', ...). */
   downloadAndroidUrls?: Record<string, string>;
+  /** HTTPS URL to `checksums.sha256` published alongside release APKs. */
+  checksumsUrl?: string;
 }

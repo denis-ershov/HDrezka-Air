@@ -4,6 +4,8 @@ import { ThemedOverlay } from 'Component/ThemedOverlay';
 import { ThemedOverlayRef } from 'Component/ThemedOverlay/ThemedOverlay.type';
 import { ThemedText } from 'Component/ThemedText';
 import { useThemedStyles } from 'Hooks/useThemedStyles';
+import { getCurrentLanguage } from 'i18n/index';
+import { t } from 'i18n/translate';
 import {
   AirLanBridgeMode,
   AirLanBridgeSession,
@@ -125,13 +127,26 @@ export function AirLanBridgeOverlay({
   const handleOpen = useCallback(() => {
     setError(null);
     try {
-      const started = startAirLanBridge(mode);
+      const started = startAirLanBridge(mode, {
+        lang: getCurrentLanguage(),
+        pin: t('Air TV PIN'),
+        user: t('Login or email'),
+        password: t('Password'),
+        mirror: t('Air HTTPS mirror (optional)'),
+        file: t('Air Subtitle file'),
+        url: t('Air Movie or series link'),
+        pos: t('Air Time in seconds or mm'),
+        send: t('Air Send to TV'),
+        sent: t('Air Sent Check your TV'),
+        failed: t('Air Could not send Check the PIN and open a new QR code on the TV'),
+        trust: t('Air Use only on a trusted network This page loads over HTTP'),
+      });
       if (!started) {
-        setError('Модуль LAN-моста доступен только на Android-устройстве.');
+        setError(t('Air LAN sharing requires Android'));
       }
       setSession(started);
-    } catch (err) {
-      setError((err as Error).message || 'Не удалось запустить локальный сервер.');
+    } catch {
+      setError(t('Air Connect your TV and phone to the same Wi-Fi or Ethernet network'));
     }
   }, [mode]);
 
@@ -144,6 +159,11 @@ export function AirLanBridgeOverlay({
     if (!session) {
       return undefined;
     }
+
+    const expires = setTimeout(() => {
+      setSession(null);
+      setError(t('Air Could not send Check the PIN and open a new QR code on the TV'));
+    }, 5 * 60 * 1000);
 
     const loginSub = onLoginReceived
       ? subscribeAirLanBridge<AirLanLoginPayload>('onLoginReceived', (payload) => {
@@ -167,6 +187,7 @@ export function AirLanBridgeOverlay({
       : null;
 
     return () => {
+      clearTimeout(expires);
       loginSub?.remove();
       subSub?.remove();
       handoffSub?.remove();
@@ -188,10 +209,10 @@ export function AirLanBridgeOverlay({
   }, []);
 
   const title = mode === 'subtitles'
-    ? 'Субтитры с телефона или ПК (QR / LAN)'
+    ? t('Air Subtitles from phone or PC (QR / LAN)')
     : mode === 'handoff'
-      ? 'Продолжить на ТВ с браузера (QR / LAN)'
-      : 'Вход по QR-коду или с ПК (LAN)';
+      ? t('Air Continue on TV from browser (QR / LAN)')
+      : t('Air Sign in via QR or LAN');
 
   return (
     <ThemedOverlay
@@ -204,7 +225,7 @@ export function AirLanBridgeOverlay({
       <View style={ styles.container }>
         <ThemedText style={ styles.title }>{ title }</ThemedText>
         <ThemedText style={ styles.subtitle }>
-          Отсканируйте QR-код телефоном или откройте адрес на ПК в той же Wi-Fi сети.
+          { t('Air Scan with your phone or open the address on a PC on the same network') }
         </ThemedText>
 
         { error ? (
@@ -215,25 +236,25 @@ export function AirLanBridgeOverlay({
           <View style={ styles.contentRow }>
             <View style={ styles.qrCol }>
               <AirQrCode value={ session.qrUrl } size={ scale(148) } />
-              <ThemedText style={ styles.qrCaption }>Телефон (1 шаг)</ThemedText>
+              <ThemedText style={ styles.qrCaption }>{ t('Air Phone (one step)') }</ThemedText>
             </View>
 
             <View style={ styles.infoCol }>
-              <ThemedText style={ styles.label }>Адрес для ПК / браузера:</ThemedText>
+              <ThemedText style={ styles.label }>{ t('Air PC / browser address') }</ThemedText>
               <ThemedText style={ styles.urlText }>{ session.shortUrl }</ThemedText>
 
-              <ThemedText style={ styles.label }>Одноразовый PIN-код:</ThemedText>
+              <ThemedText style={ styles.label }>{ t('Air One-time PIN') }</ThemedText>
               <ThemedText style={ styles.pinText }>{ formatPin(session.pin) }</ThemedText>
 
               <ThemedText style={ styles.hint }>
-                Локальное подключение без внешних серверов. Сессия закроется через 5 минут.
+                { t('Air Session expires in five minutes Check Wi-Fi client isolation if the page fails to load') }
               </ThemedText>
             </View>
           </View>
         ) : null }
 
         <ThemedButton
-          title="Закрыть"
+          title={ t('Air Close') }
           autofocus
           style={ styles.closeBtn }
           onPress={ () => overlayRef.current?.close() }

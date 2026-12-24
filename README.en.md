@@ -22,10 +22,17 @@
 
 **HDrezka Air** is a modern open-source client forked from [Lumen](https://github.com/falcofemoralis/lumen), redesigned for smooth and reliable playback on smart TVs and low-RAM TV boxes (including 1–2 GB RAM devices), featuring an advanced subtitle system, a local LAN bridge for phone and PC, user profiles, and enhanced privacy controls.
 
+## What’s new in 0.5.0
+
+- Return to the selected card or jump back to the top of the catalog.
+- Choose episodes from a compact list, remember audio preferences per profile and set a sleep timer.
+- Find the experimental Ultra Lite mode and local diagnostics in Settings.
+- The interface supports 12 languages including English, Russian, Ukrainian, Belarusian, Kazakh, German, Spanish, French, Italian, Polish, Portuguese and Turkish.
+
 ## Key Features
 
 ### Lightweight Performance
-- **Performance Profiles (`Auto`, `Lite`, `Balanced`, `Quality`)** — automatically adapts to device memory or lets you choose your preferred balance in settings.
+- **Performance Profiles (`Auto`, `Ultra Lite`, `Lite`, `Balanced`, `Quality`)** — automatically adapts to device memory or lets you choose your preferred balance in settings.
 - **Memory-Friendly UI** — throttled poster loading and downscaled image decoding, toggleable animations, inactive screen cleanup, and automatic image cache clearing before playback.
 - **Responsive Catalog** — built-in section caching and smooth remote-first D-Pad navigation.
 - **Dark TV Theme by Default** — comfortable living-room interface with no bright flashes on startup.
@@ -43,19 +50,19 @@
 - **Per-Episode Memory** — remembers your chosen subtitle track and timing offset for every episode.
 
 ### Local LAN Bridge (QR Code & PC Web Form)
-Works completely inside your home Wi-Fi network with no external servers or extra accounts — scan the QR code with your phone or open the short local address with a one-time 6-digit PIN on your PC:
-- **Easy Sign-In Setup** — send your username and mirror address without typing on a TV remote (passwords are entered directly on the TV).
+Connect your phone or computer to the same trusted Wi-Fi network as your TV. Scan the QR code or open the local address shown on the TV.
+- **QR sign-in** — enter your credentials on your phone. The local form encrypts them before sending them to your TV.
 - **Instant Subtitle Upload** — push subtitle files or season ZIP archives straight into the active player.
 - **Continue on TV (Handoff)** — send a link and exact timestamp from your browser to the TV and resume right where you left off.
 
 ### Profiles, Privacy & Security
-- **Local Profiles & Kids Mode** — switch between Main and Kids profiles with age/genre content filtering and PIN protection with brute-force lockout.
+- **Local Profiles & Kids Mode** — switch between Main and Kids profiles with age/genre content filtering and optional PIN protection. Five failed attempts trigger a one-minute lockout. Unrated cards require a family or children’s genre.
 - **Incognito Mode** — watch without saving local history, search queries, playback timestamps, or server-side progress.
 - **Spoiler Shield** — optionally hide episode descriptions.
-- **Hardware-Backed Security** — session cookies, subtitle API keys, and Kids PIN hashes are encrypted using **Android Keystore**, with Android cloud backup disabled.
+- **Storage protection** — encrypted MMKV stores session cookies, subtitle API keys and Kids PIN hashes. Android Keystore protects the storage key. Android backup is disabled.
 
 ### In-App Updates
-- Built-in update checker powered by [GitHub Releases](https://github.com/denis-ershov/HDrezka-Air/releases) with automatic ABI matching (`arm64-v8a`, `armeabi-v7a`, or `universal`) and `SHA-256` integrity verification.
+- The app selects a compatible APK from [GitHub Releases](https://github.com/denis-ershov/HDrezka-Air/releases). Before installation it checks the file’s SHA-256, package name, higher build number and signing certificate.
 
 ## Download
 

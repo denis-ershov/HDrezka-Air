@@ -1,7 +1,9 @@
 import { getCurrentFocusKey, NextFocusResolver, setFocus } from '@noriginmedia/norigin-spatial-navigation-core';
 import { FocusContext, FocusHandler, useFocusable } from '@noriginmedia/norigin-spatial-navigation-react-native-tvos';
+import { useFocusEffect } from '@react-navigation/native';
 import { FlashList, FlashListRef } from '@shopify/flash-list';
 import { usePerformanceSettings } from 'Air/performance/usePerformanceSettings';
+import { resolveRestoredFocusIndex } from 'Air/ux/focusMemory';
 import { FilmCard } from 'Component/FilmCard';
 import { POSTER_ASPECT_HEIGHT, POSTER_ASPECT_WIDTH } from 'Component/FilmCard/FilmCard.config';
 import { INFO_HEIGHT } from 'Component/FilmCard/FilmCard.style.atv';
@@ -14,7 +16,7 @@ import { FOCUS_SCROLL_EVENT_THROTTLE, useFocusScroll } from 'Hooks/useFocusScrol
 import { useLatest } from 'Hooks/useLatest';
 import { useThemedStyles } from 'Hooks/useThemedStyles';
 import { memo, useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
-import { View } from 'react-native';
+import { BackHandler, View } from 'react-native';
 import { Pressable } from 'react-native-gesture-handler';
 import { useAppTheme } from 'Theme/context';
 import { ThemedStyles } from 'Theme/types';
@@ -231,6 +233,79 @@ function FilmGridList({
   // handed a focus key and has to answer with one.
   const cardByFocusKeyRef = useRef(new Map<string, FilmGridCardHandle>());
   const focusKeyByItemKeyRef = useRef(new Map<string, string>());
+
+  const offset = useRef(0);
+  const lastFocusedFilmIdRef = useRef<string | undefined>(undefined);
+  const lastFocusedFilmIndexRef = useRef(0);
+
+  useFocusEffect(useCallback(() => {
+    let frame = 0;
+    const filmItems = data.filter((item) => item.type === FilmGridItemType.FILM);
+    const currentFocus = getCurrentFocusKey();
+    if (filmItems.length > 0 && lastFocusedFilmIdRef.current && !cardByFocusKeyRef.current.has(currentFocus)) {
+      const targetIdx = resolveRestoredFocusIndex(
+        filmItems.map((item) => item.film),
+        lastFocusedFilmIdRef.current,
+        lastFocusedFilmIndexRef.current
+      );
+      const targetItem = targetIdx >= 0 ? filmItems[targetIdx] : undefined;
+      if (targetItem) {
+        const mountedKey = focusKeyByItemKeyRef.current.get(targetItem.key);
+        if (mountedKey) {
+          frame = requestAnimationFrame(() => setFocus(mountedKey));
+        } else {
+          // Если карточка выгружена виртуализацией, сначала прокручиваем к ней и ждём монтирования.
+          scrollToRow(targetItem.scrollIndex);
+          let restoreAttempts = 25;
+          const tryFocusTarget = () => {
+            const key = focusKeyByItemKeyRef.current.get(targetItem.key);
+            if (key) {
+              setFocus(key);
+            } else if (--restoreAttempts > 0) {
+              frame = requestAnimationFrame(tryFocusTarget);
+            }
+          };
+          frame = requestAnimationFrame(tryFocusTarget);
+        }
+      }
+    }
+
+    const back = BackHandler.addEventListener('hardwareBackPress', () => {
+      if (offset.current <= 0 || !cardByFocusKeyRef.current.has(getCurrentFocusKey())) {
+        return false;
+      }
+      offset.current = 0;
+      lastIndexRef.current = -1;
+      scrollToOffset(0);
+      onAtTopChange?.(true);
+      const first = data.find((item) => item.type === FilmGridItemType.FILM);
+      let attempts = 30;
+      const focusFirst = () => {
+        const key = first && focusKeyByItemKeyRef.current.get(first.key);
+        if (key) {
+          setFocus(key);
+        } else if (--attempts > 0) {
+          frame = requestAnimationFrame(focusFirst);
+        }
+      };
+      frame = requestAnimationFrame(focusFirst);
+
+      return true;
+    });
+
+    return () => {
+      const activeHandle = cardByFocusKeyRef.current.get(getCurrentFocusKey());
+      if (activeHandle?.item.type === FilmGridItemType.FILM) {
+        lastFocusedFilmIdRef.current = activeHandle.item.film.id;
+        lastFocusedFilmIndexRef.current = Math.max(
+          0,
+          activeHandle.item.row * numberOfColumns + activeHandle.item.column
+        );
+      }
+      back.remove();
+      cancelAnimationFrame(frame);
+    };
+  }, [data, numberOfColumns, onAtTopChange, scrollToOffset, scrollToRow]));
 
   const registerCard = useCallback<RegisterCard>((cardFocusKey, handle) => {
     cardByFocusKeyRef.current.set(cardFocusKey, handle);
@@ -545,6 +620,7 @@ function FilmGridList({
         <View ref={ ref } style={ styles.grid } tvFocusable={ false }>
           <FlashList
             ref={ listRef }
+            onScroll={ (event) => { offset.current = event.nativeEvent.contentOffset.y; } }
             data={ data }
             renderItem={ renderItem }
             keyExtractor={ keyExtractor }

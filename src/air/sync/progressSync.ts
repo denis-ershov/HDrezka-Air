@@ -1,3 +1,5 @@
+import { canSyncExternalProgress, PrivacyPolicyState } from 'Air/privacy/privacyPolicy';
+
 /**
  * Синхронизация прогресса просмотра HDrezka Air (браузер <-> ТВ <-> устройства).
  *
@@ -133,6 +135,7 @@ export function buildBrowserHandoffBookmarklet(shortUrl: string, pin: string): s
 }
 
 export interface WebDavSyncConfig {
+  readonly getPrivacy: () => PrivacyPolicyState;
   readonly endpointUrl: string;
   readonly username: string;
   readonly password: string;
@@ -170,13 +173,23 @@ export class WebDavProgressSyncClient {
   private readonly fileUrl: string;
   private readonly authHeader: string;
 
+  private readonly getPrivacy: () => PrivacyPolicyState;
+
   constructor(config: WebDavSyncConfig) {
+    const url = new URL(config.endpointUrl);
+    if (url.protocol !== 'https:' || url.username || url.password || url.search || url.hash) {
+      throw new Error('WebDAV requires an HTTPS endpoint without credentials or query parameters');
+    }
+    this.getPrivacy = config.getPrivacy;
     const base = config.endpointUrl.replace(/\/+$/, '');
     this.fileUrl = base.endsWith('.json') ? base : `${base}/hdrezka-air-progress.json`;
     this.authHeader = encodeBasicAuth(config.username, config.password);
   }
 
   async pull(): Promise<AirProgressMap> {
+    if (!canSyncExternalProgress(this.getPrivacy())) {
+      throw new Error('WebDAV disabled in incognito mode');
+    }
     const res = await fetch(this.fileUrl, {
       method: 'GET',
       headers: { Authorization: this.authHeader },
@@ -195,6 +208,9 @@ export class WebDavProgressSyncClient {
   }
 
   async push(map: AirProgressMap): Promise<void> {
+    if (!canSyncExternalProgress(this.getPrivacy())) {
+      throw new Error('WebDAV disabled in incognito mode');
+    }
     const res = await fetch(this.fileUrl, {
       method: 'PUT',
       headers: {

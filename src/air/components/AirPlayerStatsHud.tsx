@@ -1,5 +1,6 @@
 import { useAirRuntimeSettings } from 'Air/performance/airSettingsStore';
 import { usePerformanceSettings } from 'Air/performance/usePerformanceSettings';
+import { t } from 'i18n/translate';
 import { AirPlayerStatsSnapshot, getAirPlayerStats } from 'Modules/air-player-stats';
 import { useEffect, useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
@@ -36,9 +37,12 @@ export function AirPlayerStatsHud() {
   const bufferSec = (stats.bufferedAheadMs / 1000).toFixed(1);
 
   const titleLine = `HDrezka Air • ${perf.profile.toUpperCase()}`;
-  const videoLine = `Video: ${stats.width}x${stats.height} @ ${fpsText} • ${bitrateMbps} (${stats.videoCodec || '—'})`;
-  const audioLine = `Audio: ${stats.audioCodec || '—'} • Drop: ${stats.droppedFrames} • Buf: ${bufferSec}s`;
-  const ramLine = `RAM: ${stats.usedMemoryMb} / ${stats.maxMemoryMb} MB`;
+  const videoLine =
+    `${t('Video')}: ${stats.width}x${stats.height} @ ${fpsText} • ${bitrateMbps} (${stats.videoCodec || '—'})`;
+  const dropped = t('Dropped frames');
+  const audioLine =
+    `${t('Audio')}: ${stats.audioCodec || '—'} • ${dropped}: ${stats.droppedFrames} • ${t('Buffer')}: ${bufferSec}s`;
+  const ramLine = `${t('Memory')}: ${stats.usedMemoryMb} / ${stats.maxMemoryMb} MB`;
 
   return (
     <View style={ styles.container } pointerEvents="none">

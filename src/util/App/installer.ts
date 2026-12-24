@@ -1,7 +1,8 @@
-import { sha256 } from '@noble/hashes/sha2.js';
-import { bytesToHex } from '@noble/hashes/utils.js';
+import { AIR_APP_PACKAGE, AIR_RELEASE_CERT_SHA256 } from 'Air/config/airConfig';
+import * as Application from 'expo-application';
 import { File, Paths } from 'expo-file-system';
 import { t } from 'i18n/translate';
+import { computeAirFileSha256, verifyAirUpdateApk } from 'Modules/air-player-stats';
 import { ApkInstaller } from 'Modules/react-native-apk-installer';
 import { Alert, Platform } from 'react-native';
 import { wait } from 'Util/Misc';
@@ -17,8 +18,8 @@ export class Installer {
 
   static async downloadAndInstallApk(
     url: string,
-    onProgress?: (received: number, total: number) => void,
-    expectedSha256?: string
+    onProgress: ((received: number, total: number) => void) | undefined,
+    expectedSha256: string
   ): Promise<boolean> {
     if (Platform.OS !== 'android') {
       Alert.alert(t('Error'), t('APK installation is only supported on Android'));
@@ -27,6 +28,11 @@ export class Installer {
     }
 
     try {
+      const normalizedExpected = expectedSha256?.trim().toLowerCase();
+      if (!normalizedExpected || !/^[0-9a-f]{64}$/.test(normalizedExpected)) {
+        throw new Error('Expected SHA-256 checksum is required');
+      }
+
       const grantedInstall = await ApkInstaller.haveUnknownAppSourcesPermission();
       if (!grantedInstall) {
         ApkInstaller.showUnknownAppSourcesPermission();
@@ -40,13 +46,28 @@ export class Installer {
 
       const apkPath = await this.downloadApk(url);
 
-      if (expectedSha256) {
-        const apkBytes = await new File(`file://${apkPath}`).bytes();
-        const actualSha256 = bytesToHex(sha256(apkBytes)).toLowerCase();
-        if (actualSha256 !== expectedSha256.trim().toLowerCase()) {
-          this.cleanupApk();
-          throw new Error('SHA-256 checksum mismatch for downloaded APK');
-        }
+      // Строго потоковое нативное хеширование (буфер 64 КБ, 0 байт APK в JS RAM).
+      const nativeHash = await computeAirFileSha256(apkPath);
+      if (!nativeHash) {
+        this.cleanupApk();
+        throw new Error('Native SHA-256 verifier unavailable');
+      }
+      if (nativeHash.toLowerCase() !== normalizedExpected) {
+        this.cleanupApk();
+        throw new Error('SHA-256 checksum mismatch for downloaded APK');
+      }
+
+      // Проверяем пакет, возрастание versionCode и доверенный сертификат до передачи установщику (A4).
+      const currentVersionCode = Number.parseInt(Application.nativeBuildVersion ?? '0', 10) || 0;
+      const verified = await verifyAirUpdateApk(
+        apkPath,
+        AIR_APP_PACKAGE,
+        currentVersionCode,
+        AIR_RELEASE_CERT_SHA256
+      );
+      if (!verified?.verified) {
+        this.cleanupApk();
+        throw new Error('APK package/version/certificate verification failed');
       }
 
       if (onProgress) {
@@ -57,6 +78,7 @@ export class Installer {
 
       return this.installApk(apkPath);
     } catch (error) {
+      this.cleanupApk();
       const errorMessage = (error as Error).message;
 
       Alert.alert('Error', `Failed to install APK: ${errorMessage}`);
@@ -109,6 +131,7 @@ export class Installer {
 
       return false;
     } catch (error) {
+      this.cleanupApk();
       console.error(error);
 
       return false;

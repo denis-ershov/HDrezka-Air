@@ -5,7 +5,7 @@
  * Особенности:
  * - Не делает фоновых запросов и скрейпинга (строго в рамках п. 3 правил HDrezka).
  * - Параллельные запросы с одинаковым ключом склеиваются в один сетевой запрос.
- * - Счётчик поколений (`generation`) защищает от гонки при `clear()` / `delete()`:
+ * - Проверка идентичности запроса защищает от гонки при `clear()` / `delete()`:
  *   устаревший in-flight запрос, стартовавший до очистки, никогда не перезапишет свежий кэш.
  */
 
@@ -18,7 +18,6 @@ export class AirListCache {
   private readonly entries = new Map<string, CacheEntry<unknown>>();
   private readonly inFlight = new Map<string, Promise<unknown>>();
   private readonly maxEntries: number;
-  private generation = 0;
 
   constructor(maxEntries = 100) {
     this.maxEntries = maxEntries;
@@ -42,23 +41,22 @@ export class AirListCache {
       return pending as Promise<T>;
     }
 
-    const requestGeneration = this.generation;
-    const request = (async () => {
+    const request: Promise<T> = Promise.resolve().then(async () => {
       try {
         const value = await fetcher();
 
         // Сохраняем результат только если кэш не был сброшен за время сетевого запроса
-        if (requestGeneration === this.generation && value !== null && value !== undefined) {
+        if (this.inFlight.get(key) === request && value !== null && value !== undefined) {
           this.set(key, value, ttlMs);
         }
 
         return value;
       } finally {
-        if (requestGeneration === this.generation) {
+        if (this.inFlight.get(key) === request) {
           this.inFlight.delete(key);
         }
       }
-    })();
+    });
 
     this.inFlight.set(key, request);
 
@@ -80,6 +78,10 @@ export class AirListCache {
     });
   }
 
+  peek<T>(key: string): T | undefined {
+    return this.entries.get(key)?.value as T | undefined;
+  }
+
   get<T>(key: string, now = Date.now()): T | undefined {
     const entry = this.entries.get(key);
 
@@ -97,14 +99,12 @@ export class AirListCache {
   }
 
   delete(key: string): void {
-    this.generation += 1;
     this.entries.delete(key);
     this.inFlight.delete(key);
   }
 
   /** Сброс кэша (обязателен при смене зеркала или выходе из аккаунта). */
   clear(): void {
-    this.generation += 1;
     this.entries.clear();
     this.inFlight.clear();
   }

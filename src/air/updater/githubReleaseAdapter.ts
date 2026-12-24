@@ -33,6 +33,9 @@ export function githubReleaseToUpdateInterface(
   const universal = apkAssets.find(
     (asset) => asset.name.toLowerCase().includes('universal')
   );
+  const checksums = (release.assets ?? []).find(
+    (asset) => asset.name.toLowerCase().includes('sha256')
+  );
   const fallbackUrl =
     universal?.browser_download_url ??
     downloadAndroidUrls['arm64-v8a'] ??
@@ -44,6 +47,7 @@ export function githubReleaseToUpdateInterface(
     downloadAndroidUrl: fallbackUrl,
     downloadAndroidUrls:
       Object.keys(downloadAndroidUrls).length > 0 ? downloadAndroidUrls : undefined,
+    checksumsUrl: checksums?.browser_download_url,
   };
 }
 

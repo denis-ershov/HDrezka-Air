@@ -3,6 +3,7 @@ import {
   DefaultTheme as NavDefaultTheme,
   Theme as NavTheme,
 } from '@react-navigation/native';
+import { useAirUxSettings } from 'Air/ux/uxSettingsStore';
 import { useConfigContext } from 'Context/ConfigContext';
 import {
   createContext,
@@ -122,15 +123,17 @@ export const ThemeProvider: FC<PropsWithChildren<ThemeProviderProps>> = ({
     }
   }, [themeContext]);
 
+  const { accent } = useAirUxSettings();
   const theme: Theme = useMemo(() => {
     const selected = themeContext === 'dark' ? darkTheme : lightTheme;
 
     return {
       ...selected,
+      colors: accent ? { ...selected.colors, primary: accent } : selected.colors,
       scale,
       dimensions,
     };
-  }, [themeContext, scale, dimensions]);
+  }, [themeContext, scale, dimensions, accent]);
 
   useEffect(() => {
     setImperativeTheming(theme);

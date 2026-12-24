@@ -1,4 +1,5 @@
-import { hashKidsPin, verifyKidsPin } from 'Air/privacy/privacyPolicy';
+import { bindKidsPinLockout, hashKidsPin, verifyKidsPin } from 'Air/privacy/privacyPolicy';
+import { createPinSalt } from 'Modules/air-lan-bridge';
 import { useEffect, useState } from 'react';
 import { storage } from 'Util/Storage';
 
@@ -25,6 +26,16 @@ export interface AirHomeSectionConfig {
 }
 
 export interface AirUxSettings {
+  compactEpisodes: boolean;
+  tabsOnTop: boolean;
+  bookmarkCounts: boolean;
+  recentAlerts: boolean;
+  accountAvatar: boolean;
+  posterRatings?: boolean;
+  accent?: string;
+  homeOrder: string[];
+  hiddenTabs: string[];
+  bookmarkOrder: string[];
   incognitoMode: boolean;
   kidsMode: boolean;
   kidsPinHash: string;
@@ -38,6 +49,11 @@ export interface AirUxSettings {
   homeSections: AirHomeSectionConfig[];
   customCollections: AirCustomCollection[];
 }
+
+bindKidsPinLockout({
+  read: () => storage.readSecret('air_pin_attempts'),
+  write: (raw) => storage.getSecureStorage().saveString('air_pin_attempts', raw),
+});
 
 const UX_SETTINGS_KEY = 'air_ux_settings_v1';
 const KIDS_PIN_HASH_KEY = 'air_kids_pin_hash_v1';
@@ -56,6 +72,14 @@ export const DEFAULT_HOME_SECTIONS: AirHomeSectionConfig[] = [
 ];
 
 export const DEFAULT_UX_SETTINGS: AirUxSettings = {
+  compactEpisodes: false,
+  tabsOnTop: false,
+  bookmarkCounts: false,
+  recentAlerts: false,
+  accountAvatar: true,
+  homeOrder: [],
+  hiddenTabs: [],
+  bookmarkOrder: [],
   incognitoMode: false,
   kidsMode: false,
   kidsPinHash: '',
@@ -78,6 +102,10 @@ function emitChange(): void {
 }
 
 function persistSettings(settings: AirUxSettings): boolean {
+  // Не перезаписываем исходный JSON до подтверждения миграции.
+  if (settings.pinUnavailable) {
+    return false;
+  }
   const data = { ...settings, kidsPinHash: undefined, kidsPin: undefined, pinUnavailable: undefined };
 
   return storage.getMiscStorage().saveString(UX_SETTINGS_KEY, JSON.stringify(data));
@@ -87,17 +115,20 @@ export function getAirUxSettings(): AirUxSettings {
   try {
     const raw = storage.getMiscStorage().loadString(UX_SETTINGS_KEY);
     const saved = raw ? (JSON.parse(raw) as Partial<AirUxSettings> & { kidsPin?: string }) : {};
-    const settings = { ...DEFAULT_UX_SETTINGS, ...saved, kidsPinHash: '' };
+    const { kidsPin, kidsPinHash, ...rest } = saved;
+    const settings = { ...DEFAULT_UX_SETTINGS, ...rest, kidsPinHash: '', pinUnavailable: false };
 
     // Удаляем устаревшие копии PIN из обычных настроек только после переноса.
     let hash = storage.readSecret(KIDS_PIN_HASH_KEY);
-    if (hash !== undefined && (saved.kidsPinHash || 'kidsPin' in saved)) {
-      const legacy = saved.kidsPinHash || (typeof saved.kidsPin === 'string' ? hashKidsPin(saved.kidsPin) : '');
+    if (hash !== undefined && (kidsPinHash || 'kidsPin' in saved)) {
+      const legacy = kidsPinHash || (typeof kidsPin === 'string' ? hashKidsPin(kidsPin, createPinSalt()) : '');
       if (hash === null && legacy && !setVerifiedHash(legacy)) {
         return { ...settings, kidsMode: true, pinUnavailable: true };
       }
       hash = hash ?? legacy;
-      persistSettings(settings);
+      if (!persistSettings(settings)) {
+        return { ...settings, kidsMode: true, pinUnavailable: true };
+      }
     }
 
     return { ...settings, kidsPinHash: hash ?? '', pinUnavailable: hash === undefined };
@@ -113,7 +144,7 @@ function setVerifiedHash(hash: string): boolean {
 
 export function setAirKidsPin(newPin: string): boolean {
   try {
-    if (!setVerifiedHash(hashKidsPin(newPin))) {
+    if (getAirUxSettings().pinUnavailable || !setVerifiedHash(hashKidsPin(newPin, createPinSalt()))) {
       return false;
     }
     emitChange();
@@ -126,6 +157,9 @@ export function setAirKidsPin(newPin: string): boolean {
 
 export function updateAirUxSettings(patch: Partial<AirUxSettings>): AirUxSettings {
   const current = getAirUxSettings();
+  if (current.pinUnavailable) {
+    return current;
+  }
   const next = { ...current, ...patch };
   if (!persistSettings(next)) {
     return current;

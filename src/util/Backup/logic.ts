@@ -9,13 +9,14 @@ import { FilmCardInterface } from 'Type/FilmCard.interface';
 import { LocalCommentInterface } from 'Type/LocalComment.interface';
 import { LocalBookmarksBlob, LocalCategoryInterface } from 'Type/LocalLibrary.interface';
 import { NotificationItemInterface } from 'Type/Notification.interface';
+import { migrateKeys } from 'Util/Backup/playback';
 import { safeJsonParse } from 'Util/Json';
 
 /** Stamped into every file and checked on import -- a JSON file from anywhere else is refused. */
 export const BACKUP_APP_ID = 'lumen';
 
 /** Bumped only when the shape of the file changes; a newer file is refused by an older build. */
-export const BACKUP_FORMAT_VERSION = 1;
+export const BACKUP_FORMAT_VERSION = 2;
 
 export const BACKUP_MIME_TYPE = 'application/json';
 
@@ -35,6 +36,8 @@ export type SettingsSection = typeof SETTINGS_SECTIONS[number];
 export const BACKUP_SECTIONS = [
   ...SETTINGS_SECTIONS,
   BACKUP_SECTION.BOOKMARKS,
+  BACKUP_SECTION.HISTORY,
+  BACKUP_SECTION.PROGRESS,
   BACKUP_SECTION.COMMENTS,
   BACKUP_SECTION.NOTIFICATIONS,
 ];
@@ -135,13 +138,14 @@ export const sanitizeConfig = <T extends object>(
     return {};
   }
 
+  const migrated = migrateKeys(raw);
   const values = (keys ?? Object.keys(defaults)).reduce((acc: Record<string, unknown>, key) => {
-    if (isDeviceConfigKey(key) || !(key in raw)) {
+    if (isDeviceConfigKey(key) || !Object.prototype.hasOwnProperty.call(migrated, key)) {
       return acc;
     }
 
-    if (matchesDefault(key, raw[key], (defaults as Record<string, unknown>)[key])) {
-      acc[key] = raw[key];
+    if (matchesDefault(key, migrated[key], (defaults as Record<string, unknown>)[key])) {
+      acc[key] = migrated[key];
     }
 
     return acc;
@@ -184,9 +188,10 @@ export const sanitizeServiceConfig = (raw: unknown): Partial<ApiInterfaceConfig>
     return {};
   }
 
+  const migrated = migrateKeys(raw);
   const values = SERVICE_CONFIG_KEYS.reduce((acc: Record<string, unknown>, key) => {
-    if (typeof raw[key] === SERVICE_CONFIG_TYPES[key]) {
-      acc[key] = raw[key];
+    if (typeof migrated[key] === SERVICE_CONFIG_TYPES[key]) {
+      acc[key] = migrated[key];
     }
 
     return acc;
@@ -275,7 +280,7 @@ export const parseBackupFile = (raw: string | null | undefined): BackupFileInter
     return null;
   }
 
-  if (typeof parsed.version !== 'number' || parsed.version > BACKUP_FORMAT_VERSION) {
+  if (parsed.version !== 1 && parsed.version !== BACKUP_FORMAT_VERSION) {
     return null;
   }
 

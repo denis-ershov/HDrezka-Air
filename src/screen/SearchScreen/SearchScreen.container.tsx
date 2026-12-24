@@ -1,6 +1,7 @@
 import { useNavigation } from '@react-navigation/native';
 import { keepPreviousData, useQuery } from '@tanstack/react-query';
 import { canPersistSearchHistory } from 'Air/privacy/privacyPolicy';
+import { emptyFilters, Filters, matchesFilters } from 'Air/ux/catalog';
 import { getAirUxSettings } from 'Air/ux/uxSettingsStore';
 import { useFilmPager } from 'Component/FilmPager/useFilmPager';
 import { ThemedOverlayRef } from 'Component/ThemedOverlay/ThemedOverlay.type';
@@ -53,6 +54,10 @@ export function SearchScreenContainer() {
     fetchFilms: (_menuItem, page) => currentService.search(query, page),
     enabled: !!query,
   });
+  const [filters, setFilters] = useState(emptyFilters);
+  const filtered = useMemo(() => pagerItems.map((item) => ({
+    ...item, films: item.films?.filter((film) => matchesFilters(film, filters)) ?? null,
+  })), [pagerItems, filters]);
   const confirmationOverlayRef = useRef<ThemedOverlayRef>(null);
 
   const additionalContentOverlayRef = useRef<ThemedOverlayRef>(null);
@@ -63,7 +68,7 @@ export function SearchScreenContainer() {
 
   const { data: remoteSuggestions } = useQuery({
     queryKey: queryKeys.search.suggestions(suggestionQuery),
-    queryFn: () => currentService.searchSuggestions(suggestionQuery),
+    queryFn: ({ signal }) => currentService.searchSuggestions(suggestionQuery, signal),
     enabled: !!suggestionQuery,
     // keep the previous list visible while the next one is in flight
     placeholderData: keepPreviousData,
@@ -224,7 +229,7 @@ export function SearchScreenContainer() {
 
   const openAdditionalContentOverlay = () => {
     additionalContentOverlayRef.current?.open();
-    setIsAdditionalContentRequested(true);
+    setIsAdditionalContentRequested(!query);
   };
 
   const handleSelectCategory = (cat: SearchableCategoryInterface) => {
@@ -289,7 +294,12 @@ export function SearchScreenContainer() {
 
   const containerProps = {
     suggestions,
-    pagerItems,
+    pagerItems: filtered,
+    filters,
+    applyFilters: (next: Filters) => {
+      setFilters(next);
+      additionalContentOverlayRef.current?.close();
+    },
     query,
     recognizing,
     enteredText,

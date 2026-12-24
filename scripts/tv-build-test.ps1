@@ -1,5 +1,5 @@
 ﻿param(
-  [string]$DeviceIp = "192.168.8.147:5555",
+  [string]$DeviceIp = $env:AIR_TV_DEVICE,
   [switch]$Prebuild,
   [switch]$SkipBuild,
   [switch]$BuildOnly,
@@ -44,8 +44,6 @@ function Find-Adb([string]$SdkPath) {
   if ($SdkPath -and (Test-Path (Join-Path $SdkPath "platform-tools\adb.exe"))) {
     return (Join-Path $SdkPath "platform-tools\adb.exe")
   }
-  $fallback = "E:\DEV\Project\nf-sert\platform-tools\adb.exe"
-  if (Test-Path $fallback) { return $fallback }
   $cmd = Get-Command adb -ErrorAction SilentlyContinue
   if ($cmd) { return $cmd.Source }
   return $null
@@ -92,6 +90,11 @@ if (-not $SkipBuild) {
   }
 
   Write-Host "=== Building Release APKs ==="
+  if ($env:AIR_KEYSTORE_PATH -and (Test-Path -LiteralPath $env:AIR_KEYSTORE_PATH -PathType Leaf)) {
+    Write-Host "=== Signing: Release Keystore ($env:AIR_KEY_ALIAS) ==="
+  } else {
+    Write-Host "=== Signing: Debug fallback (local test only) ==="
+  }
   Push-Location (Join-Path $ProjectRoot "android")
   try {
     $env:GRADLE_OPTS = "-Xmx4096m -XX:MaxMetaspaceSize=1024m"
@@ -132,6 +135,16 @@ if (-not $SkipBuild) {
     Copy-Item $built $dst -Force
     Write-Host "=== Exported APK: $dst ($([math]::Round((Get-Item $dst).Length / 1MB, 2)) MB) ==="
   }
+
+  $checksumLines = foreach ($abi in @("arm64-v8a", "armeabi-v7a", "universal")) {
+    $apkName = "hdrezka-air-$ver-$abi.apk"
+    $apkPath = Join-Path $outDir $apkName
+    $hash = (Get-FileHash -Algorithm SHA256 -LiteralPath $apkPath).Hash.ToLower()
+    "$hash  $apkName"
+  }
+  $checksumPath = Join-Path $outDir "checksums.sha256"
+  [System.IO.File]::WriteAllLines($checksumPath, $checksumLines, (New-Object System.Text.UTF8Encoding($false)))
+  Write-Host "=== Updated checksums: $checksumPath ==="
 }
 
 if ($BuildOnly) {
@@ -139,6 +152,7 @@ if ($BuildOnly) {
   exit 0
 }
 
+if (-not $DeviceIp) { throw "Укажите адрес ТВ через -DeviceIp или AIR_TV_DEVICE." }
 if (-not $adb) {
   throw "adb.exe не найден."
 }

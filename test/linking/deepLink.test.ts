@@ -7,7 +7,10 @@ import { FILM_SCREEN } from 'Navigation/navigationRoutes';
 const FILM_LINK = '/series/drama/91597-delo-dazhe-ne-v-izmene-2026.html';
 
 test('app scheme film links round-trip', () => {
-  const target = parseDeepLink(buildFilmDeepLink(FILM_LINK));
+  const link = buildFilmDeepLink(FILM_LINK);
+  assert.ok(link.startsWith(require('../../app.json').scheme + '://'));
+  const target = parseDeepLink(link);
+  assert.deepEqual(parseDeepLink('lumen://film/' + encodeURIComponent(FILM_LINK)), target);
 
   assert.deepEqual(target, {
     kind: 'navigate',

@@ -1,5 +1,6 @@
 import { collection, CollectionReference, getFirestore } from '@react-native-firebase/firestore';
 import { useMutation } from '@tanstack/react-query';
+import { getPreferredVoiceForProfile } from 'Air/player/voiceMemory';
 import { canPersistPlaybackTime } from 'Air/privacy/privacyPolicy';
 import { getAirUxSettings } from 'Air/ux/uxSettingsStore';
 import { FIRESTORE_DB } from 'Component/Player/Player.config';
@@ -43,10 +44,20 @@ export const PlayerVideoSelectorContainer = forwardRef<PlayerVideoSelectorRef, P
     const { voices = [] } = film;
     const { isTV, isFirestore, isLocalLibrary, playerAskQuality, sortVoicesByRating } = useConfigContext();
     const { selectedVoice: contextVoice, updateSelectedVoice } = usePlayerContext();
-    const [selectedVoice, setSelectedVoice] = useState<FilmVoiceInterface>(
-      // eslint-disable-next-line max-len
-      voiceInput ?? (voices.length > 0 ? voices.find(({ isActive }) => isActive) ?? voices[0] : {} as FilmVoiceInterface)
-    );
+    const [selectedVoice, setSelectedVoice] = useState<FilmVoiceInterface>(() => {
+      if (voiceInput) {
+        return voiceInput;
+      }
+      if (voices.length === 0) {
+        return {} as FilmVoiceInterface;
+      }
+      const preferredVoiceId = getPreferredVoiceForProfile(film.id);
+      const preferred = preferredVoiceId
+        ? voices.find(({ id }) => id === preferredVoiceId)
+        : undefined;
+
+      return preferred ?? voices.find(({ isActive }) => isActive) ?? voices[0];
+    });
     const { isSignedIn, profile, currentService } = useServiceContext();
 
     const [selectedSeasonId, setSelectedSeasonId] = useState<string | undefined>(
@@ -515,7 +526,12 @@ export const PlayerVideoSelectorContainer = forwardRef<PlayerVideoSelectorRef, P
       streamQualities,
       playerAskQuality,
       handleSelectVoice,
-      setSelectedSeasonId,
+      setSelectedSeasonId: (id: string) => {
+        if (id !== selectedSeasonId) {
+          setSelectedSeasonId(id);
+          setSelectedEpisodeId(getSeasons().find((s) => s.seasonId === id)?.episodes[0]?.episodeId);
+        }
+      },
       handleSelectEpisode,
       calculateProgressThreshold,
       onOverlayOpen,

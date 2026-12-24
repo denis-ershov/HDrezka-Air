@@ -36,7 +36,16 @@ export function isFilmAllowedInKidsMode(meta: {
 }
 
 export function isKidsCardAllowed(card: FilmCardInterface): boolean {
-  return isFilmAllowedInKidsMode({ title: card.title, genres: [card.subtitle, card.info ?? ''] });
+  const metadata = [card.subtitle, card.info ?? ''].join(' ');
+  if (!isFilmAllowedInKidsMode({ title: card.title, genres: [metadata] })) {
+    return false;
+  }
+  const ratings = Array.from(metadata.matchAll(/(?:^|\D)(\d{1,2})\s*\+/g));
+  if (ratings.length) {
+    return ratings.every((match) => Number(match[1]) <= 12);
+  }
+
+  return /(?:^|[\s,/])(?:детск|семейн|дитяч|сімейн|family\b|kids\b)/i.test(metadata);
 }
 
 // В сетке могут отсутствовать метаданные. Решение о просмотре принимаем по полной карточке.
@@ -51,7 +60,7 @@ export function isKidsFilmAllowed(film: FilmInterface): boolean {
     return Number(rating[1]) <= 12;
   }
 
-  return genres.some((genre) => /^(детск|семейн|family|kids)/i.test(genre.trim()));
+  return genres.some((genre) => /^(детск|семейн|дитяч|сімейн|family|kids)/i.test(genre.trim()));
 }
 
 /**

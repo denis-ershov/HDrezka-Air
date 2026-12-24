@@ -136,6 +136,21 @@ class StorageWrapper {
   }
 }
 
+function encryptedStore(id: string, key: string): MMKV {
+  // Existing installations use MMKV's default mode. Never reopen those files in another mode.
+  if (!key.startsWith('v2:')) {
+    return createMMKV({ id, encryptionKey: key });
+  }
+  const encryptionKey = key.slice(3);
+  if (!/^[0-9a-f]{32}$/.test(encryptionKey)) {
+    throw new Error('Invalid storage key');
+  }
+
+  return createMMKV({ id, encryptionKey, encryptionType: 'AES-256' });
+}
+
+const COOKIE_RESET = 'air_cookie_reset_pending';
+
 class Storage {
   private configStorage: StorageWrapper|null = null;
   private cookiesStorage: StorageWrapper | FailClosedMemoryStore | null = null;
@@ -163,13 +178,43 @@ class Storage {
     return this.configStorage;
   }
 
+  resetCookies(): void {
+    // Отметка должна пережить остановку процесса, даже если Keystore сейчас недоступен.
+    const misc = this.getMiscStorage();
+    const marked = misc.saveString(COOKIE_RESET, '1');
+    this.cookiesStorage = null;
+    try {
+      const legacy = createMMKV({ id: 'cookies' });
+      legacy.clearAll();
+      const encryptionKey = this.acquireEncryptionKeyWithRetry();
+      if (encryptionKey) {
+        const encrypted = encryptedStore('cookies_enc', encryptionKey);
+        encrypted.clearAll();
+        if (!legacy.getAllKeys().length && !encrypted.getAllKeys().length) {
+          misc.remove(COOKIE_RESET);
+
+          return;
+        }
+      }
+    } catch {
+      // Повторяем очистку до чтения cookies при следующем запуске.
+    }
+    this.cookiesStorage = new FailClosedMemoryStore();
+    if (!marked) {
+      throw new Error('Unable to persist logout');
+    }
+  }
+
   getCookiesStorage() {
+    if (!this.cookiesStorage && this.getMiscStorage().loadString(COOKIE_RESET)) {
+      this.resetCookies();
+    }
     if (!this.cookiesStorage) {
       const encryptionKey = this.acquireEncryptionKeyWithRetry();
       if (encryptionKey) {
         let encrypted: MMKV;
         try {
-          encrypted = createMMKV({ id: 'cookies_enc', encryptionKey });
+          encrypted = encryptedStore('cookies_enc', encryptionKey);
         } catch {
           this.cookiesStorage = new FailClosedMemoryStore();
 
@@ -185,7 +230,9 @@ class Storage {
             for (const key of legacyKeys) {
               if (!encrypted.contains(key)) {
                 const value = legacy.getString(key);
-                if (value !== undefined) {
+                if (value === undefined) {
+                  allMigrated = false;
+                } else {
                   encrypted.set(key, value);
                   if (encrypted.getString(key) !== value) {
                     allMigrated = false;
@@ -214,7 +261,7 @@ class Storage {
       const encryptionKey = this.acquireEncryptionKeyWithRetry();
       if (encryptionKey) {
         try {
-          this.secureStorage = new StorageWrapper(createMMKV({ id: 'air_secure', encryptionKey }));
+          this.secureStorage = new StorageWrapper(encryptedStore('air_secure', encryptionKey));
         } catch {
           this.secureStorage = new FailClosedMemoryStore();
         }

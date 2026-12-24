@@ -1,9 +1,11 @@
 import { pause, resume } from '@noriginmedia/norigin-spatial-navigation-core';
+import { parseSha256ForAsset } from 'Air/updater/releaseSelector';
 import { ThemedBottomSheetRef } from 'Component/ThemedBottomSheet/ThemedBottomSheet.type';
 import { ThemedOverlayRef } from 'Component/ThemedOverlay/ThemedOverlay.type';
 import { useAppUpdaterContext } from 'Context/AppUpdaterContext';
 import { useIsTV } from 'Context/ConfigContext';
 import { useEffect, useRef, useState } from 'react';
+import { Alert } from 'react-native';
 import { Installer } from 'Util/App/installer';
 import { getAndroidDownloadUrl } from 'Util/App/update';
 
@@ -65,10 +67,55 @@ export const AppUpdaterContainer = () => {
 
     // non-Android platforms are rejected by the installer itself
     const url = getAndroidDownloadUrl(update);
+    let expectedSha256: string | undefined;
 
-    const result = await Installer.downloadAndInstallApk(url, (receivedNum, totalNum) => {
-      setProgress(Math.round((receivedNum / totalNum) * 100));
-    });
+    if (!url.startsWith('https://')) {
+      Alert.alert('Error', 'Update URL must use HTTPS');
+      setIsLoading(false);
+      if (isTV) {
+        resume();
+      }
+
+      return;
+    }
+
+    if (!update.checksumsUrl || !update.checksumsUrl.startsWith('https://')) {
+      Alert.alert('Error', 'Update checksums file is missing or not HTTPS');
+      setIsLoading(false);
+      if (isTV) {
+        resume();
+      }
+
+      return;
+    }
+
+    try {
+      const response = await fetch(update.checksumsUrl);
+      if (!response.ok) {
+        throw new Error(`HTTP ${response.status}`);
+      }
+      const parsed = parseSha256ForAsset(await response.text(), url);
+      if (!parsed) {
+        throw new Error('Missing SHA-256 entry for selected APK');
+      }
+      expectedSha256 = parsed;
+    } catch (error) {
+      Alert.alert('Error', `Failed to verify update checksum: ${(error as Error).message}`);
+      setIsLoading(false);
+      if (isTV) {
+        resume();
+      }
+
+      return;
+    }
+
+    const result = await Installer.downloadAndInstallApk(
+      url,
+      (receivedNum, totalNum) => {
+        setProgress(Math.round((receivedNum / totalNum) * 100));
+      },
+      expectedSha256
+    );
 
     if (!result) {
       setIsLoading(false);

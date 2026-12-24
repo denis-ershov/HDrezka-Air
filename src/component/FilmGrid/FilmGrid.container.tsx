@@ -1,4 +1,6 @@
 import { useNavigation } from '@react-navigation/native';
+import { RatingContext } from 'Air/components/PosterBadges';
+import { usePerformanceSettings } from 'Air/performance/usePerformanceSettings';
 import { isKidsCardAllowed } from 'Air/ux/uxHelpers';
 import { useAirUxSettings } from 'Air/ux/uxSettingsStore';
 import { ThemedText } from 'Component/ThemedText';
@@ -47,7 +49,9 @@ export function FilmGridContainer({
   const navigation = useNavigation();
   const { isTV, numberOfColumnsMobile, numberOfColumnsTV } = useConfigContext();
   const hiddenCountries = useHiddenCountries();
-  const { kidsMode } = useAirUxSettings();
+  const { profile } = usePerformanceSettings();
+  const { kidsMode, incognitoMode, posterRatings } = useAirUxSettings();
+  const ratings = !kidsMode && !incognitoMode && (posterRatings ?? profile !== 'lite');
   const [isRefreshing, setIsRefreshing] = useState(false);
   const [isLoadingNext, setIsLoadingNext] = useState(false);
   const updatingStateRef = useRef(false);
@@ -200,7 +204,11 @@ export function FilmGridContainer({
     }),
   };
 
-  return isTV ? <FilmGridComponentTV { ...containerProps } /> : <FilmGridComponent { ...containerProps } />;
+  return (
+    <RatingContext.Provider value={ ratings }>
+      { isTV ? <FilmGridComponentTV { ...containerProps } /> : <FilmGridComponent { ...containerProps } /> }
+    </RatingContext.Provider>
+  );
 
 }
 

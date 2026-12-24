@@ -1,4 +1,6 @@
 import { useQuery } from '@tanstack/react-query';
+import { ordered } from 'Air/ux/catalog';
+import { useAirUxSettings } from 'Air/ux/uxSettingsStore';
 import { PagerItemInterface } from 'Component/FilmPager/FilmPager.type';
 import { useFilmPager } from 'Component/FilmPager/useFilmPager';
 import { ThemedOverlayRef } from 'Component/ThemedOverlay/ThemedOverlay.type';
@@ -33,6 +35,7 @@ const buildLocalPagerItems = (blob: LocalBookmarksBlob): PagerItemInterface[] =>
 export function BookmarksScreenContainer() {
   const { isTV, isLocalLibrary } = useConfigContext();
   const { isSignedIn, currentService } = useServiceContext();
+  const { bookmarkOrder, bookmarkCounts } = useAirUxSettings();
   const localBookmarks = useLocalBookmarks();
   const manageCategoriesOverlayRef = useRef<ThemedOverlayRef | null>(null);
   const { isInternetAvailable } = useNetworkContext();
@@ -49,8 +52,8 @@ export function BookmarksScreenContainer() {
   });
 
   const menuItems = useMemo(
-    () => (bookmarks ?? []).map(({ id, title }) => ({ id, title, path: '' })),
-    [bookmarks]
+    () => ordered(bookmarks ?? [], bookmarkOrder).map(({ id, title }) => ({ id, title, path: '' })),
+    [bookmarks, bookmarkOrder]
   );
 
   const getInitialFilms = useCallback(
@@ -72,17 +75,30 @@ export function BookmarksScreenContainer() {
   // local items are purely derived, so FilmPager's paging round-trips can never
   // write duplicates back into them
   const localPagerItems = useMemo(
-    () => (isLocalLibrary ? buildLocalPagerItems(localBookmarks) : []),
-    [localBookmarks, isLocalLibrary]
+    () => (isLocalLibrary ? buildLocalPagerItems({
+      ...localBookmarks, categories: ordered(localBookmarks.categories, bookmarkOrder),
+    }) : []),
+    [localBookmarks, isLocalLibrary, bookmarkOrder]
   );
 
   const openManageCategories = () => {
     manageCategoriesOverlayRef.current?.open();
   };
 
+  const items = isLocalLibrary ? localPagerItems : pagerItems;
+  const counted = useMemo(() => !bookmarkCounts ? items : items.map((item) => {
+    if (!item.films) {
+      return item;
+    }
+    const more = item.pagination.currentPage < item.pagination.totalPages ? '+' : '';
+    const title = `${item.menuItem.title } (${ item.films.length }${more })`;
+
+    return { ...item, menuItem: { ...item.menuItem, title } };
+  }), [bookmarkCounts, items]);
+
   const containerProps = {
     isLoading: isLocalLibrary ? false : !isSignedIn || isBookmarksLoading,
-    pagerItems: isLocalLibrary ? localPagerItems : pagerItems,
+    pagerItems: counted,
     isLocalLibrary,
     manageCategoriesOverlayRef,
     onPreLoad,

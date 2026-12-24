@@ -18,8 +18,9 @@ export function LoginFormContainer({
   const queryClient = useQueryClient();
 
   const { mutateAsync: submitLogin, isPending: isLoading } = useMutation({
+    gcTime: 0,
     mutationFn: ({ username, password }: { username: string, password: string }) => (
-      login(username.trim(), password.trim())
+      login(username.trim(), password)
     ),
     onSuccess: () => {
       NotificationStore.displayMessage(t('Successfully logged in!'));

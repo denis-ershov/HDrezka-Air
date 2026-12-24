@@ -1,4 +1,5 @@
 import { NavigationRoute, ParamListBase } from '@react-navigation/native';
+import { useAirUxSettings } from 'Air/ux/uxSettingsStore';
 import { ThemedImage } from 'Component/ThemedImage';
 import { ThemedPressable } from 'Component/ThemedPressable';
 import { ThemedText } from 'Component/ThemedText';
@@ -47,6 +48,7 @@ export function NavigationBarComponent({
     );
   }, [descriptors, scale, styles, theme]);
 
+  const { accountAvatar } = useAirUxSettings();
   const renderAccountTab = useCallback((
     route: NavigationRoute<ParamListBase, string>,
     focused: boolean
@@ -93,7 +95,7 @@ export function NavigationBarComponent({
     const renderComponent = () => {
       switch (name) {
         case ACCOUNT_TAB:
-          return renderAccountTab(route, isFocused);
+          return accountAvatar ? renderAccountTab(route, isFocused) : renderDefaultTab(route, isFocused);
         default:
           return renderDefaultTab(route, isFocused);
       }
@@ -101,6 +103,7 @@ export function NavigationBarComponent({
 
     return (
       <ThemedPressable
+        disableRipple
         key={ name }
         style={ [styles.tabContainer, {
           width: (width / state.routes.length) + scale(TAB_ADDITIONAL_SIZE),
@@ -114,7 +117,7 @@ export function NavigationBarComponent({
         { renderComponent() }
       </ThemedPressable>
     );
-  }, [renderAccountTab, renderDefaultTab, width, onPress, onLongPress, state, scale, styles]);
+  }, [accountAvatar, renderAccountTab, renderDefaultTab, width, onPress, onLongPress, state, scale, styles]);
 
   return (
     <View style={ [styles.tabBar, { paddingBottom: bottom }] }>

@@ -34,29 +34,34 @@ interface AirLanSubscription {
 }
 
 interface AirLanBridgeNative {
-  start(mode: AirLanBridgeMode): AirLanBridgeSession;
+  start(mode: AirLanBridgeMode, labels: Record<string, string>): AirLanBridgeSession;
   stop(): void;
+  createPinSalt?: () => string;
   getStorageEncryptionKey?: () => string | null;
   extractZipSubtitle?: (
     zipPath: string,
     season: number,
     episode: number
-  ) => { filename: string; filePath: string } | null;
+  ) => Promise<{ filename: string; filePath: string } | null>;
   addListener?: (eventName: string, listener: (payload: unknown) => void) => AirLanSubscription;
 }
 
 const nativeModule = requireOptionalNativeModule<AirLanBridgeNative>('AirLanBridge');
 
-export function startAirLanBridge(mode: AirLanBridgeMode = 'login'): AirLanBridgeSession | null {
+export function startAirLanBridge(mode: AirLanBridgeMode, labels: Record<string, string>): AirLanBridgeSession | null {
   if (!nativeModule) {
     return null;
   }
 
-  return nativeModule.start(mode);
+  return nativeModule.start(mode, labels);
 }
 
 export function stopAirLanBridge(): void {
   nativeModule?.stop();
+}
+
+export function createPinSalt(): string | undefined {
+  return nativeModule?.createPinSalt?.();
 }
 
 export function getAirStorageEncryptionKey(): string | undefined {
@@ -67,16 +72,12 @@ export function getAirStorageEncryptionKey(): string | undefined {
   }
 }
 
-export function extractAirZipSubtitle(
+export async function extractAirZipSubtitle(
   zipPath: string,
   season = 0,
   episode = 0
-): { filename: string; filePath: string } | null {
-  try {
-    return nativeModule?.extractZipSubtitle?.(zipPath, season, episode) ?? null;
-  } catch {
-    return null;
-  }
+): Promise<{ filename: string; filePath: string } | null> {
+  return nativeModule?.extractZipSubtitle?.(zipPath, season, episode) ?? null;
 }
 
 export function subscribeAirLanBridge<T>(

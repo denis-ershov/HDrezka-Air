@@ -12,8 +12,8 @@ import javax.crypto.SecretKey
 import javax.crypto.spec.GCMParameterSpec
 
 /**
- * Хранит уникальный 256-битный ключ шифрования MMKV, обёрнутый через Android Keystore (AES-GCM).
- * Используется для шифрования сессионных cookies, API-ключей субтитров и настроек WebDAV.
+ * Хранит уникальный ключ MMKV из 16 случайных байт, обёрнутый через Android Keystore (AES-GCM).
+ * Используется для шифрования сессионных cookies, API-ключей субтитров и PIN.
  */
 object AirLanKeystore {
   private const val KEYSTORE_PROVIDER = "AndroidKeyStore"
@@ -25,45 +25,45 @@ object AirLanKeystore {
   @Synchronized
   fun getOrCreateStorageKey(context: Context): String {
     val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
-    val masterKey = getOrCreateMasterKey()
 
     val existingWrapped = prefs.getString(PREF_WRAPPED_KEY, null)
     val existingIv = prefs.getString(PREF_IV, null)
 
-    if (existingWrapped != null && existingIv != null) {
-      try {
-        val cipher = Cipher.getInstance("AES/GCM/NoPadding")
-        val iv = Base64.decode(existingIv, Base64.NO_WRAP)
-        cipher.init(Cipher.DECRYPT_MODE, masterKey, GCMParameterSpec(128, iv))
-        val plain = cipher.doFinal(Base64.decode(existingWrapped, Base64.NO_WRAP))
-        return String(plain, Charsets.UTF_8)
-      } catch (_: Exception) {
-        // При пересоздании ключа на устройстве генерируем новый ключ
-      }
+    val hasWrappedKey = existingWrapped != null || existingIv != null
+    val masterKey = getOrCreateMasterKey(hasWrappedKey)
+    if (hasWrappedKey) {
+      // Никогда не перезаписываем данные при временной ошибке чтения или расшифровки.
+      check(existingWrapped != null && existingIv != null)
+      val cipher = Cipher.getInstance("AES/GCM/NoPadding")
+      val iv = Base64.decode(existingIv, Base64.NO_WRAP)
+      cipher.init(Cipher.DECRYPT_MODE, masterKey, GCMParameterSpec(128, iv))
+      return String(cipher.doFinal(Base64.decode(existingWrapped, Base64.NO_WRAP)), Charsets.UTF_8)
     }
 
     val rawBytes = ByteArray(16).also { SecureRandom().nextBytes(it) }
-    val hexKey = rawBytes.joinToString("") { "%02x".format(it) }
+    // The marker is wrapped with the key. Unmarked keys retain the original MMKV mode.
+    val hexKey = "v2:" + rawBytes.joinToString("") { "%02x".format(it) }
 
     val cipher = Cipher.getInstance("AES/GCM/NoPadding")
     cipher.init(Cipher.ENCRYPT_MODE, masterKey)
     val wrapped = cipher.doFinal(hexKey.toByteArray(Charsets.UTF_8))
 
-    prefs.edit()
+    check(prefs.edit()
       .putString(PREF_WRAPPED_KEY, Base64.encodeToString(wrapped, Base64.NO_WRAP))
       .putString(PREF_IV, Base64.encodeToString(cipher.iv, Base64.NO_WRAP))
-      .apply()
+      .commit())
 
     return hexKey
   }
 
-  private fun getOrCreateMasterKey(): SecretKey {
+  private fun getOrCreateMasterKey(hasWrappedKey: Boolean): SecretKey {
     val ks = KeyStore.getInstance(KEYSTORE_PROVIDER).apply { load(null) }
     val existing = ks.getKey(KEY_ALIAS, null) as? SecretKey
     if (existing != null) {
       return existing
     }
 
+    check(!hasWrappedKey) { "Keystore key unavailable" }
     val keyGen = KeyGenerator.getInstance(KeyProperties.KEY_ALGORITHM_AES, KEYSTORE_PROVIDER)
     val spec = KeyGenParameterSpec.Builder(
       KEY_ALIAS,

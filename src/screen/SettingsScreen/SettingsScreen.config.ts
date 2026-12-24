@@ -122,6 +122,15 @@ export const APP_LANGUAGE_OPTIONS = [
   { value: 'uk', label: 'Українська' },
   { value: 'en', label: 'English' },
   { value: 'ru', label: 'Русский' },
+  { value: 'es', label: 'Español' },
+  { value: 'de', label: 'Deutsch' },
+  { value: 'fr', label: 'Français' },
+  { value: 'pl', label: 'Polski' },
+  { value: 'be', label: 'Беларуская' },
+  { value: 'kk', label: 'Қазақша' },
+  { value: 'tr', label: 'Türkçe' },
+  { value: 'it', label: 'Italiano' },
+  { value: 'pt', label: 'Português' },
 ];
 
 export const FILM_COUNTRY_OPTIONS = [

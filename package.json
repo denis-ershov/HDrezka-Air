@@ -1,6 +1,6 @@
 {
   "name": "hdrezka-air",
-  "version": "0.3.0",
+  "version": "0.5.0",
   "private": true,
   "main": "index.tsx",
   "scripts": {
@@ -14,7 +14,7 @@
     "measure": "flashlight measure",
     "test": "tsx --test \"test/**/*.test.ts\"",
     "build": "npm run lint:check && npm run typecheck && npx expo prebuild --clean --platform android && cd android && gradlew assembleRelease",
-    "build:mac": "npm run lint:check && npm run typecheck && npx expo prebuild --clean --platform android && cd android && ./gradlew assembleRelease",
+    "build:mac": "npm run lint:check && npm run typecheck && npx expo prebuild --clean --platform android && (cd android && ./gradlew :air-lan-bridge:testReleaseUnitTest :app:assembleRelease -PreactNativeArchitectures=armeabi-v7a,arm64-v8a -PuniversalApk=true --max-workers=2) && bash scripts/verify-android.sh",
     "adb:install:dev": "adb install android/app/build/outputs/apk/release/app-release.apk",
     "build:local": "powershell -ExecutionPolicy Bypass -File scripts/tv-build-test.ps1 -BuildOnly",
     "tv:deploy": "powershell -ExecutionPolicy Bypass -File scripts/tv-build-test.ps1",
@@ -61,6 +61,7 @@
     "i18next": "^26.4.0",
     "intl-pluralrules": "^2.0.1",
     "lucide-react-native": "^1.33.0",
+    "node-forge": "1.4.5",
     "node-html-parser": "^7.1.0",
     "node-webvtt": "^1.9.4",
     "qrcode-generator": "^2.0.4",

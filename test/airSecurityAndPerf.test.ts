@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 
 import { PosterLoadQueue } from '../src/air/cache/posterQueue';
+import { ADAPTIVE_RECOVERY_COOLDOWN_MS, AdaptiveAutoController } from '../src/air/performance/adaptiveAuto';
 import { resolvePerformanceSettings } from '../src/air/performance/performanceProfiles';
 import { buildAdaptiveBufferConfig } from '../src/air/player/bufferConfig';
 import {
@@ -172,4 +173,31 @@ test('zipExtractor safely lists and matches episode subtitle while blocking trav
   assert.ok(extracted);
   assert.equal(extracted.filename, 'Season1/Show.S01E02.ru.srt');
   assert.ok(new TextDecoder().decode(extracted.bytes).includes('Ep2'));
+});
+
+test('AdaptiveAutoController downgrades Auto on memory pressure and recovers with 60s hysteresis', () => {
+  const ctrl = new AdaptiveAutoController();
+  const t0 = 10_000;
+
+  assert.equal(ctrl.applyToTier('auto', 'quality'), 'quality');
+  assert.equal(ctrl.applyToTier('quality', 'quality'), 'quality');
+
+  ctrl.reportMemoryPressure(t0);
+  assert.equal(ctrl.applyToTier('auto', 'quality'), 'balanced');
+  assert.equal(ctrl.applyToTier('quality', 'quality'), 'quality', 'manual profile stays untouched');
+
+  ctrl.reportMemoryPressure(t0 + 5_000);
+  assert.equal(ctrl.applyToTier('auto', 'quality'), 'lite');
+
+  // Слишком рано для восстановления
+  assert.equal(ctrl.tryRecover(t0 + 30_000), false);
+  assert.equal(ctrl.applyToTier('auto', 'quality'), 'lite');
+
+  // После 60 сек восстанавливается на 1 ступень (lite -> balanced)
+  assert.equal(ctrl.tryRecover(t0 + 5_000 + ADAPTIVE_RECOVERY_COOLDOWN_MS), true);
+  assert.equal(ctrl.applyToTier('auto', 'quality'), 'balanced');
+
+  // Ещё через 60 сек возвращается к quality
+  assert.equal(ctrl.tryRecover(t0 + 5_000 + ADAPTIVE_RECOVERY_COOLDOWN_MS * 2), true);
+  assert.equal(ctrl.applyToTier('auto', 'quality'), 'quality');
 });

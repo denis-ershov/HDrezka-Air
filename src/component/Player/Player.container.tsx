@@ -1,8 +1,11 @@
 import { collection, CollectionReference, getFirestore } from '@react-native-firebase/firestore';
 import { useNavigation } from '@react-navigation/native';
-import { airCdnFailover } from 'Air/network/cdnFailover';
+import { airCdnFailover, classifyPlaybackError } from 'Air/network/cdnFailover';
 import { usePerformanceSettings } from 'Air/performance/usePerformanceSettings';
 import { buildAdaptiveBufferConfig } from 'Air/player/bufferConfig';
+import { adjacentEpisode } from 'Air/player/episodes';
+import { airSleepTimer } from 'Air/player/sleepTimer';
+import { savePreferredVoiceForProfile } from 'Air/player/voiceMemory';
 import {
   canPersistLocalHistory,
   canPersistPlaybackTime,
@@ -223,12 +226,13 @@ export function PlayerContainer({
     ? localBookmarks.categories.some((category) => category.filmIds.includes(film.id))
     : isFilmBookmarked;
 
-  // local history mirrors the moments the account receives saveWatch: playback
-  // start here, episode/voice change in changePlayerVideo (props are stable for
-  // the lifetime of a player session, and the upsert dedupes by film id)
+  // Local history records a selection immediately. Account progress waits for playback.
   useEffect(() => {
     if (isLocalLibrary && !isOffline && canPersistLocalHistory(getAirUxSettings())) {
       upsertLocalHistoryItem(film, voice);
+    }
+    if (!isOffline) {
+      savePreferredVoiceForProfile(film.id, voice.id);
     }
   }, [film, voice, isOffline, isLocalLibrary]);
 
@@ -321,6 +325,25 @@ export function PlayerContainer({
     applyPlayerDefaults(player, playerDefaultSpeed);
   }, [player, playerDefaultSpeed]);
 
+  const pendingWatch = useRef(Promise.resolve());
+  const saveAccountPosition = useCallback((item: FilmVoiceInterface, seconds: number) => {
+    if (!isSignedIn || isLocalLibrary || isOffline || !Number.isFinite(seconds) || seconds < MIN_SAVED_TIME
+        || !canPersistServerWatch(getAirUxSettings())) {
+      return;
+    }
+
+    // Снимок озвучки сохраняет номер серии до изменения состояния плеера.
+    const snapshot = { ...item };
+    const provider = currentService.getProvider();
+    pendingWatch.current = pendingWatch.current.then(async () => {
+      if (currentService.getProvider() === provider && canPersistServerWatch(getAirUxSettings())) {
+        await currentService.saveWatch(film, snapshot, seconds);
+      }
+    }).catch(() => {
+      NotificationStore.displayMessage(t('Unable to save progress'));
+    });
+  }, [currentService, film, isLocalLibrary, isOffline, isSignedIn]);
+
   /**
    * Seeks to where this episode was left off and starts playing. ExoPlayer does
    * not autoplay on its own and a seek is only honoured once the source reports
@@ -332,25 +355,6 @@ export function PlayerContainer({
    * later source switch restores its own position, so this only ever runs for
    * the first one.
    */
-  const pendingWatch = useRef(Promise.resolve());
-  const saveAccountPosition = useCallback((item: FilmVoiceInterface, seconds: number) => {
-    if (!isSignedIn || isLocalLibrary || isOffline || !Number.isFinite(seconds)
-        || !canPersistServerWatch(getAirUxSettings())) {
-      return;
-    }
-
-    // Снимок озвучки сохраняет номер серии до изменения состояния плеера.
-    const snapshot = { ...item };
-    const provider = currentService.getProvider();
-    pendingWatch.current = pendingWatch.current.then(async () => {
-      if (currentService.getProvider() === provider && canPersistServerWatch(getAirUxSettings())) {
-        await currentService.saveWatch(film, snapshot, Math.max(1, seconds));
-      }
-    }).catch(() => {
-      NotificationStore.displayMessage(t('Unable to save progress'));
-    });
-  }, [currentService, film, isLocalLibrary, isOffline, isSignedIn]);
-
   const pendingPosition = useRef(initialPosition);
   const startPlayback = useCallback(() => {
     if (startedPlayerRef.current === player) {
@@ -373,12 +377,11 @@ export function PlayerContainer({
     }
 
     player.play();
-    saveAccountPosition(selectedVoice, time);
 
     if (requested === undefined) {
       initFirestoreSavedTime(player, savedTime);
     }
-  }, [player, film, selectedVoice, initFirestoreSavedTime, saveAccountPosition]);
+  }, [player, film, selectedVoice, initFirestoreSavedTime]);
 
   // ready is normally announced through onLoad...
   useEvent(player, 'onLoad', startPlayback);
@@ -458,6 +461,9 @@ export function PlayerContainer({
 
         if (playing) {
           updateTime();
+          if (player.duration > 0) {
+            saveAccountPosition(selectedVoice, player.currentTime);
+          }
         }
       } catch (error) {
         // the only way to get here is a released player, and this closure holds
@@ -467,7 +473,7 @@ export function PlayerContainer({
         removeUpdateTimeTimeout();
       }
     }, SAVE_TIME_EVERY_MS);
-  }, [player, updateTime, removeUpdateTimeTimeout]);
+  }, [player, updateTime, removeUpdateTimeTimeout, saveAccountPosition, selectedVoice]);
 
   const resetUpdateTimeTimeout = useCallback(() => {
     removeUpdateTimeTimeout();
@@ -489,6 +495,16 @@ export function PlayerContainer({
     player.pause();
     handleBack();
   }, [handleBack, player]);
+
+  useEffect(() => {
+    airSleepTimer.setOnExpire(() => {
+      pausePlayback();
+    });
+
+    return () => {
+      airSleepTimer.setOnExpire(null);
+    };
+  }, [pausePlayback]);
 
   /**
    * Subtitles are handed to the native player as external tracks, so ExoPlayer
@@ -639,7 +655,6 @@ export function PlayerContainer({
       if (previousTime > MIN_SAVED_TIME && selectedVoice !== newVoice) {
         saveAccountPosition(selectedVoice, previousTime);
       }
-      saveAccountPosition(newVoice, carriedTime ?? getVideoTime(newVoice, getSavedTime(film)));
     }
 
     updateTime();
@@ -659,61 +674,13 @@ export function PlayerContainer({
       return;
     }
 
-    const { seasons = [], lastSeasonId, lastEpisodeId } = selectedVoice;
-    const seasonIndex = seasons.findIndex((s) => s.seasonId === lastSeasonId);
+    const next = adjacentEpisode(selectedVoice, direction === RewindDirection.BACKWARD ? -1 : 1);
+    if (!next) {
+      NotificationStore.displayMessage(t('No more episodes available'));
 
-    if (seasonIndex === -1) {
       return;
     }
-
-    const season = seasons[seasonIndex];
-    const { episodes = [] } = season;
-
-    const episodeIndex = episodes.findIndex(
-      (e) => e.episodeId === lastEpisodeId
-    );
-
-    if (episodeIndex === -1) {
-      return;
-    }
-
-    let newEpisodeIndex = episodeIndex;
-    let newSeasonIndex = seasonIndex;
-
-    if (direction === RewindDirection.BACKWARD) {
-      newEpisodeIndex -= 1;
-
-      if (newEpisodeIndex < 0) {
-        newSeasonIndex -= 1;
-
-        if (newSeasonIndex < 0) {
-          NotificationStore.displayMessage(t('No more episodes available'));
-
-          return;
-        }
-
-        const { episodes: np = [] } = seasons[newSeasonIndex];
-
-        newEpisodeIndex = np.length - 1;
-      }
-    } else {
-      newEpisodeIndex += 1;
-
-      if (newEpisodeIndex > episodes.length - 1) {
-        newSeasonIndex += 1;
-
-        if (newSeasonIndex > seasons.length - 1) {
-          NotificationStore.displayMessage(t('No more episodes available'));
-
-          return;
-        }
-
-        newEpisodeIndex = 0;
-      }
-    }
-
-    const { seasonId } = seasons[newSeasonIndex];
-    const { episodeId } = episodes[newEpisodeIndex];
+    const { seasonId, episodeId } = next;
 
     try {
       setIsLoading(true);
@@ -834,9 +801,18 @@ export function PlayerContainer({
     // the message is for the log only, the user gets a plain text instead
     console.error('Player error:', error?.message);
 
-    // HDrezka Air (Этап 3): сначала пробуем переключиться на альтернативный CDN с backoff
+    // Air Player C1: классифицируем ошибку — при отказе доступа (401/403)
+    // немедленно прекращаем повторы; при ошибке декодера переходим к понижению качества.
+    const errorCategory = classifyPlaybackError(error?.message);
+    if (errorCategory === 'access') {
+      setPlaybackFailed(true);
+
+      return;
+    }
+
+    // HDrezka Air (Этап 3): при сетевой ошибке пробуем переключиться на альтернативный CDN с backoff
     // и перезапрашиваем актуальные URL потока через reloadStreamsForCDN.
-    if (!isOffline && cdnOptions.length > 1) {
+    if (errorCategory === 'network' && !isOffline && cdnOptions.length > 1) {
       const decision = airCdnFailover.planRecovery(
         selectedCDN,
         cdnOptions,
@@ -847,7 +823,7 @@ export function PlayerContainer({
         const previousCdn = selectedCDN;
         cdnRetryAttemptRef.current = decision.attempt;
         handledErrorQuality.current = null;
-        NotificationStore.displayMessage('Ошибка CDN, переключение на резервный сервер...');
+        NotificationStore.displayMessage(t('Switching CDN'));
         updateCDN(decision.nextCdnUrl);
         setSelectedCDN(decision.nextCdnUrl);
 
@@ -1305,6 +1281,7 @@ export function PlayerContainer({
     openBookmarksOverlay,
     handleLockControls,
     handleShare,
+    openOverlay,
     closeOverlay,
     onBookmarkChange,
     backwardToStart,

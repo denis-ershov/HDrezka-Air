@@ -1,3 +1,4 @@
+import { getAirUxSettings, updateAirUxSettings } from 'Air/ux/uxSettingsStore';
 import { ApiInterface, ApiInterfaceConfig } from 'Api/type';
 import { DEVICE_CONFIG } from 'Context/ConfigContext';
 import { NOTIFICATIONS_STORAGE } from 'Context/ServiceContext';
@@ -12,9 +13,10 @@ import {
   BackupSettingsInterface,
 } from 'Type/Backup.interface';
 import { NotificationItemInterface } from 'Type/Notification.interface';
+import { displayPreferences, historySection, progressSection } from 'Util/Backup/playback';
 import { getLocalComments, LOCAL_COMMENTS_KEY } from 'Util/LocalComments';
-import { getLocalBookmarks, LOCAL_BOOKMARKS_KEY } from 'Util/LocalLibrary';
-import { getPlayerQuality, updatePlayerQuality } from 'Util/Player';
+import { getLocalBookmarks, getLocalHistory, LOCAL_BOOKMARKS_KEY, LOCAL_HISTORY_KEY } from 'Util/LocalLibrary';
+import { getPlayerQuality, PLAYER_SAVED_TIME_STORAGE_KEY, updatePlayerQuality } from 'Util/Player';
 import { storage } from 'Util/Storage';
 
 import {
@@ -72,6 +74,10 @@ const isPickerCancelled = (error: unknown): boolean => (
  * The stored config over the defaults, the same way the config context reads it -- a
  * blob written by an older build is missing whatever keys were added since.
  */
+const progressKey = (filmId: string) => `${PLAYER_SAVED_TIME_STORAGE_KEY }-${ filmId}`;
+const progressKeys = () => storage.getPlayerStorage().getMMKVInstance().getAllKeys()
+  .filter((key) => key.startsWith(progressKey('')));
+
 const getStoredConfig = (): DeviceConfigType => ({
   ...defaultConfig,
   ...(storage.getConfigStorage().load<DeviceConfigType>(DEVICE_CONFIG) ?? {}),
@@ -105,6 +111,7 @@ const collectSettings = (
 
   if (section === BACKUP_SECTION.SETTINGS_APPEARANCE) {
     settings.language = getCurrentLanguage();
+    settings.display = displayPreferences(getAirUxSettings());
   }
 
   if (section === BACKUP_SECTION.SETTINGS_PLAYER) {
@@ -122,6 +129,10 @@ const collectSection = (section: BACKUP_SECTION, service: ApiInterface): BackupD
   switch (section) {
     case BACKUP_SECTION.BOOKMARKS:
       return { [BACKUP_SECTION.BOOKMARKS]: getLocalBookmarks() };
+    case BACKUP_SECTION.HISTORY:
+      return { history: historySection(getLocalHistory()) };
+    case BACKUP_SECTION.PROGRESS:
+      return { progress: progressSection(progressKeys().map((key) => storage.getPlayerStorage().load(key))) };
     case BACKUP_SECTION.COMMENTS:
       return { [BACKUP_SECTION.COMMENTS]: getLocalComments() };
     case BACKUP_SECTION.NOTIFICATIONS:
@@ -177,7 +188,11 @@ const applySettings = (
     service.setConfig(key as keyof ApiInterfaceConfig, value);
   });
 
-  const { language } = data[BACKUP_SECTION.SETTINGS_APPEARANCE] ?? {};
+  const { language, display } = data[BACKUP_SECTION.SETTINGS_APPEARANCE] ?? {};
+  const prefs = displayPreferences(display);
+  if (Object.keys(prefs).length) {
+    updateAirUxSettings(prefs);
+  }
 
   if (language && isSupportedLanguage(language)) {
     storage.getConfigStorage().saveString(LANGUAGE_STORAGE_KEY, language);
@@ -205,6 +220,25 @@ export const applyBackup = (data: BackupDataInterface, service: ApiInterface): B
   if (settingsSections.length) {
     applySettings(data, settingsSections, service);
     applied.push(...settingsSections);
+  }
+
+  const history = historySection(data.history);
+  if (history) {
+    storage.getLocalLibraryStorage().save(LOCAL_HISTORY_KEY, history);
+    applied.push(BACKUP_SECTION.HISTORY);
+  }
+
+  const progress = progressSection(data.progress);
+  if (progress) {
+    const player = storage.getPlayerStorage();
+    const remaining = new Set(progressKeys());
+    progress.forEach((item) => {
+      const key = progressKey(item.filmId);
+      player.save(key, item);
+      remaining.delete(key);
+    });
+    remaining.forEach((key) => player.remove(key));
+    applied.push(BACKUP_SECTION.PROGRESS);
   }
 
   const bookmarks = sanitizeBookmarks(data[BACKUP_SECTION.BOOKMARKS]);
@@ -242,6 +276,10 @@ export const countBackupSection = (section: BACKUP_SECTION): number | undefined 
     // the films, not the entries: one bookmarked in two categories is still one film
     case BACKUP_SECTION.BOOKMARKS:
       return Object.keys(getLocalBookmarks().films).length;
+    case BACKUP_SECTION.HISTORY:
+      return getLocalHistory().length;
+    case BACKUP_SECTION.PROGRESS:
+      return progressKeys().length;
     case BACKUP_SECTION.COMMENTS:
       return getLocalComments().length;
     case BACKUP_SECTION.NOTIFICATIONS:

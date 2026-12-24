@@ -18,7 +18,8 @@ function rebuildResponse(res: Response, bodyText: string): Response {
 export async function customFetch(
   input: RequestInfo | URL,
   init?: RequestInit | undefined,
-  retried = false
+  retried = false,
+  interactive = true
 ): Promise<Response> {
   const url = input instanceof Request ? input.url : input.toString();
   const { hostname } = new URL(url);
@@ -42,7 +43,7 @@ export async function customFetch(
   // fix is the same: pass it once, which leaves a cookie in the jar, then transparently
   // re-drive the request. `retried` bounds it to a single attempt, so a clearance that
   // is refused fails the request instead of looping.
-  if (!retried) {
+  if (interactive && !retried && !init?.signal?.aborted) {
     if (isAnubisChallenge(bodyText)) {
       const solved = await solveAnubis(url, bodyText, init?.headers);
 

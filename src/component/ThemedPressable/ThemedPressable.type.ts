@@ -13,6 +13,7 @@ export type ThemedPressableContainerProps ={
   style?: StyleProp<ViewStyle> | ((state: ThemedFocusableNodeState) => StyleProp<ViewStyle>);
   contentStyle?: StyleProp<ViewStyle> | ((state: ThemedFocusableNodeState) => StyleProp<ViewStyle>);
   disabled?: boolean;
+  disableRipple?: boolean;
   mode?: 'light' | 'dark';
   pressDelay?: number;
   topAdditionalElement?: (state: ThemedFocusableNodeState) => ReactElement | null;

@@ -1,3 +1,4 @@
+import { useAirUxSettings } from 'Air/ux/uxSettingsStore';
 import { FilmGrid } from 'Component/FilmGrid';
 import { ThemedDropdown } from 'Component/ThemedDropdown';
 import { DropdownItem } from 'Component/ThemedDropdown/ThemedDropdown.type';
@@ -131,6 +132,7 @@ export const FilmPagerComponent = ({
 
   // identifies the current set of tabs; pagerItems itself gets a new identity on every
   // render, so the ids are what tells an actual tab change from a films update
+  const { tabsOnTop } = useAirUxSettings();
   const tabsKey = pagerItems.map(({ menuItem }) => menuItem.id).join('|');
 
   const [renderedTabs, setRenderedTabs] = useState<TabsState>(() => ({ key: tabsKey, indexes: new Set() }));
@@ -320,8 +322,9 @@ export const FilmPagerComponent = ({
 
   return (
     <View style={ { flex: 1 } }>
+      { tabsOnTop && pagerItems.length > 1 && renderScrollableTabBar }
       { renderPagerView }
-      { pagerItems.length > 1 && renderScrollableTabBar }
+      { !tabsOnTop && pagerItems.length > 1 && renderScrollableTabBar }
     </View>
   );
 };

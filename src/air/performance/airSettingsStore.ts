@@ -18,7 +18,7 @@ function loadInitialSettings(): AirRuntimeSettings {
   try {
     const misc = storage.getMiscStorage();
     const rawProfile = misc.loadString(PROFILE_KEY) as PerformanceProfile | undefined;
-    const validProfiles: PerformanceProfile[] = ['auto', 'lite', 'balanced', 'quality'];
+    const validProfiles: PerformanceProfile[] = ['auto', 'ultra_lite', 'lite', 'balanced', 'quality'];
     const performanceProfile =
       rawProfile && validProfiles.includes(rawProfile)
         ? rawProfile
@@ -72,7 +72,7 @@ export function setAirShowPlayerStatsHud(enabled: boolean): void {
   emitChange();
 }
 
-function subscribe(listener: Listener): () => void {
+export function subscribeAirRuntimeSettings(listener: Listener): () => void {
   listeners.add(listener);
 
   return () => {
@@ -81,5 +81,9 @@ function subscribe(listener: Listener): () => void {
 }
 
 export function useAirRuntimeSettings(): AirRuntimeSettings {
-  return useSyncExternalStore(subscribe, getAirRuntimeSettings, getAirRuntimeSettings);
+  return useSyncExternalStore(
+    subscribeAirRuntimeSettings,
+    getAirRuntimeSettings,
+    getAirRuntimeSettings
+  );
 }

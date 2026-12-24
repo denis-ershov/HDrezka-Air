@@ -31,7 +31,7 @@ const HELP_PATH_REGEXP = /^\/help\/[^/]+\/?$/;
  * system rather than receives from the web - currently the Android TV
  * recommendations channels, whose cards are opened by the launcher.
  */
-const APP_SCHEME = 'lumen://';
+const APP_SCHEME = 'hdrezka-air://';
 const APP_FILM_PREFIX = `${APP_SCHEME}film/`;
 
 /** Opens the app without navigating anywhere, ex. a TV channel logo. */
@@ -93,6 +93,9 @@ const parseTarget = (url: URL): DeepLinkTarget | null => {
 export const parseDeepLink = (url: string): DeepLinkTarget | null => {
   // React Native's `URL` only understands http(s) - for any other scheme `pathname`
   // is always `/` - so our own links have to be matched before it gets involved.
+  if (url.startsWith('lumen://')) {
+    return parseAppSchemeTarget(APP_SCHEME + url.slice('lumen://'.length));
+  }
   if (url.startsWith(APP_SCHEME)) {
     return parseAppSchemeTarget(url);
   }

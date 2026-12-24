@@ -1,3 +1,5 @@
+import { CompactEpisodes } from 'Air/components/CompactEpisodes';
+import { useAirUxSettings } from 'Air/ux/uxSettingsStore';
 import { InfoBlock } from 'Component/InfoBlock';
 import { Loader } from 'Component/Loader';
 import { PlayerVideoRating } from 'Component/PlayerVideoRating';
@@ -49,6 +51,7 @@ export function PlayerVideoSelectorComponent({
   handleQualitySelect,
 }: PlayerVideoSelectorComponentProps) {
   const { theme, scale } = useAppTheme();
+  const { compactEpisodes } = useAirUxSettings();
   const styles = useThemedStyles(componentStyles);
 
   const renderVoiceRating = () => {
@@ -255,6 +258,19 @@ export function PlayerVideoSelectorComponent({
   const renderSeriesSelection = () => {
     if (!seasons.length) {
       return null;
+    }
+
+    if (compactEpisodes && !isDownloader) {
+      return (
+        <CompactEpisodes
+          seasons={ seasons }
+          episodes={ episodes }
+          selectedSeasonId={ selectedSeasonId }
+          selectedEpisodeId={ selectedEpisodeId }
+          setSelectedSeasonId={ setSelectedSeasonId }
+          handleSelectEpisode={ handleSelectEpisode }
+        />
+      );
     }
 
     return (

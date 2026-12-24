@@ -11,3 +11,21 @@ android {
     versionName "0.1.0"
   }
 }
+
+dependencies {
+  testImplementation 'junit:junit:4.13.2'
+}
+
+// Serve the browser implementation locally. No credentials or scripts go to a CDN.
+def browserAssets = tasks.register('airLoginAssets', Sync) {
+    from(new File(rootDir.parentFile, 'node_modules/node-forge/dist/forge.min.js'))
+    from(new File(rootDir.parentFile, 'node_modules/node-forge/LICENSE')) {
+        rename { 'forge-license.txt' }
+    }
+    into(layout.buildDirectory.dir('generated/airLogin'))
+    doLast {
+        if (!new File(destinationDir, 'forge.min.js').isFile()) throw new GradleException('Missing node-forge')
+    }
+}
+android.sourceSets.main.assets.srcDir(browserAssets)
+tasks.named('preBuild').configure { dependsOn browserAssets }

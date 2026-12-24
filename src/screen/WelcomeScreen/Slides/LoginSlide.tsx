@@ -83,12 +83,8 @@ export const LoginSlide = ({
         await updateProvider(mirror);
       }
 
-      if (username && password) {
-        await login(username.trim(), password);
-      } else if (username) {
-        usernameRef.current = username;
-        NotificationStore.displayMessage('Логин получен, введите пароль на ТВ');
-      }
+      NotificationStore.displayMessage(t('Signing in…'));
+      await login(username.trim(), password);
     } catch (error) {
       NotificationStore.displayError(error as Error);
     } finally {
@@ -125,7 +121,7 @@ export const LoginSlide = ({
           IconComponent={ LogIn }
         />
         <ThemedButton
-          title="Вход по QR / LAN"
+          title={ t('Air Sign in via QR / LAN') }
           style={ styles.loginButton }
           contentStyle={ styles.loginButtonContent }
           onPress={ () => lanOverlayRef.current?.open() }

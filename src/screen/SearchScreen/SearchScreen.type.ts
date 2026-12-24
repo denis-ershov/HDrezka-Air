@@ -1,3 +1,4 @@
+import type { Filters } from 'Air/ux/catalog';
 import { FilmPagerHandlers, PagerItemInterface } from 'Component/FilmPager/FilmPager.type';
 import { RefObject } from 'react';
 import { SearchableCategoryInterface } from 'Type/SearchableCategoryInterface.interface';
@@ -5,6 +6,8 @@ import { SearchableCategoryInterface } from 'Type/SearchableCategoryInterface.in
 export interface SearchScreenComponentProps extends FilmPagerHandlers {
   suggestions: string[];
   pagerItems: PagerItemInterface[];
+  filters: Filters;
+  applyFilters: (next: Filters) => void;
   query: string;
   recognizing: boolean;
   enteredText: string;

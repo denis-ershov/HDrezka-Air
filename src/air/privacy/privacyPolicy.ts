@@ -19,6 +19,33 @@ const PIN_LOCKOUT_MS = 60_000;
 let pinFailureCount = 0;
 let pinLockedUntil = 0;
 
+interface LockoutStore {
+  read(): string | null | undefined;
+  write(raw: string): boolean;
+}
+
+let lockoutStore: LockoutStore | undefined;
+
+export function bindKidsPinLockout(store: LockoutStore): void {
+  lockoutStore = store;
+  const raw = store.read();
+  if (raw) {
+    try {
+      const { failures, until } = JSON.parse(raw);
+      if (Number.isInteger(failures) && failures >= 0 && Number.isFinite(until)) {
+        pinFailureCount = failures;
+        pinLockedUntil = until;
+      }
+    } catch {
+      pinLockedUntil = Date.now() + PIN_LOCKOUT_MS;
+    }
+  }
+}
+
+function persistLockout(): void {
+  lockoutStore?.write(JSON.stringify({ failures: pinFailureCount, until: pinLockedUntil }));
+}
+
 export function canPersistServerWatch(state: PrivacyPolicyState): boolean {
   return !state.incognitoMode;
 }
@@ -84,6 +111,7 @@ export function getKidsPinLockoutRemainingMs(now = Date.now()): number {
 export function resetKidsPinLockout(): void {
   pinFailureCount = 0;
   pinLockedUntil = 0;
+  persistLockout();
 }
 
 /**
@@ -114,8 +142,7 @@ export function verifyKidsPin(pinAttempt: string, storedHash: string, now = Date
   }
 
   if (isMatch) {
-    pinFailureCount = 0;
-    pinLockedUntil = 0;
+    resetKidsPinLockout();
 
     return true;
   }
@@ -125,6 +152,7 @@ export function verifyKidsPin(pinAttempt: string, storedHash: string, now = Date
     pinLockedUntil = now + PIN_LOCKOUT_MS;
     pinFailureCount = 0;
   }
+  persistLockout();
 
   return false;
 }

@@ -4,10 +4,22 @@ import i18n, { changeLanguage, init, use as i18nUse } from 'i18next';
 import { initReactI18next } from 'react-i18next';
 import { storage } from 'Util/Storage';
 
-// if English isn't your default language, move Translations to the appropriate language file.
-import en, { Translations } from './en';
-import ru from './ru';
-import uk from './uk';
+import type { Translations } from './en';
+
+const loaders = {
+  ru: () => require('./ru').default as Translations,
+  uk: () => require('./uk').default as Translations,
+  en: () => require('./en').default as Translations,
+  es: () => require('./es').default as Translations,
+  de: () => require('./de').default as Translations,
+  fr: () => require('./fr').default as Translations,
+  pl: () => require('./pl').default as Translations,
+  be: () => require('./be').default as Translations,
+  kk: () => require('./kk').default as Translations,
+  tr: () => require('./tr').default as Translations,
+  it: () => require('./it').default as Translations,
+  pt: () => require('./pt').default as Translations,
+};
 
 const fallbackLocale = 'ru';
 export const LANGUAGE_STORAGE_KEY = 'user-language';
@@ -18,16 +30,12 @@ const convertResource = (obj: Record<string, string>) => {
   return Object.fromEntries(Object.entries(obj).map(([key, value]) => [transformKey(key), value]));
 };
 
-const resources = {
-  en: { general: convertResource(en) },
-  ru: { general: convertResource(ru) },
-  uk: { general: convertResource(uk) },
-};
+const resource = (lang: Language) => ({ general: convertResource(loaders[lang]()) });
 
-export type Language = keyof typeof resources;
+export type Language = keyof typeof loaders;
 
 export const isSupportedLanguage = (lang: string): lang is Language => {
-  return Object.keys(resources).includes(lang);
+  return Object.keys(loaders).includes(lang);
 };
 
 /**
@@ -52,6 +60,9 @@ export const getStoredLanguage = (): Language => {
 export const setLanguage = async (lang: Language) => {
   try {
     storage.getConfigStorage().saveString(LANGUAGE_STORAGE_KEY, lang);
+    if (!i18n.hasResourceBundle(lang, 'general')) {
+      i18n.addResourceBundle(lang, 'general', resource(lang).general);
+    }
     await changeLanguage(lang);
   } catch (error) {
     console.error('Error saving language to storage:', error);
@@ -77,7 +88,10 @@ export const initI18n = async () => {
   const savedLng = getStoredLanguage();
 
   await init({
-    resources,
+    resources: {
+      [fallbackLocale]: resource(fallbackLocale),
+      ...(savedLng === fallbackLocale ? {} : { [savedLng]: resource(savedLng) }),
+    },
     lng: savedLng,
     fallbackLng: fallbackLocale,
     interpolation: {

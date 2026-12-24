@@ -2,6 +2,7 @@ import { shouldShowSkipIntro, useAirUxSettings } from 'Air/ux/uxSettingsStore';
 import { ThemedButton } from 'Component/ThemedButton';
 import { usePlayerProgressContext } from 'Context/PlayerProgressContext';
 import { useThemedStyles } from 'Hooks/useThemedStyles';
+import { t } from 'i18n/translate';
 import FastForward from 'lucide-react-native/icons/fast-forward';
 import { memo } from 'react';
 import { View } from 'react-native';
@@ -44,7 +45,7 @@ export const AirSkipIntroButton = memo(({
   return (
     <View style={ styles.wrapper }>
       <ThemedButton
-        title={ `Пропустить заставку (+${skipIntroSeconds}с)` }
+        title={ t('Air Skip intro (+{{v0}} s)', { v0: skipIntroSeconds }) }
         IconComponent={ FastForward }
         style={ styles.button }
         onPress={ () => onSkipSeconds(skipIntroSeconds) }

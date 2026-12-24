@@ -13,6 +13,42 @@ export const ZIP_MAX_ARCHIVE_BYTES = 5 * 1024 * 1024;
 export const ZIP_MAX_UNCOMPRESSED_BYTES = 15 * 1024 * 1024;
 export const ZIP_MAX_ENTRIES = 100;
 
+export async function readSubtitleResponse(response: Response): Promise<Uint8Array> {
+  const size = Number(response.headers.get('content-length'));
+  if (!response.ok || !response.body || size > ZIP_MAX_ARCHIVE_BYTES) {
+    await response.body?.cancel();
+    throw new Error(size > ZIP_MAX_ARCHIVE_BYTES ? 'SUBTITLE_SIZE_LIMIT' : 'SUBTITLE_DOWNLOAD_FAILED');
+  }
+
+  const reader = response.body.getReader();
+  const chunks: Uint8Array[] = [];
+  let total = 0;
+  try {
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) {
+        break;
+      }
+      total += value.byteLength;
+      if (total > ZIP_MAX_ARCHIVE_BYTES) {
+        await reader.cancel();
+        throw new Error('SUBTITLE_SIZE_LIMIT');
+      }
+      chunks.push(value);
+    }
+  } finally {
+    reader.releaseLock();
+  }
+  const bytes = new Uint8Array(total);
+  let offset = 0;
+  for (const chunk of chunks) {
+    bytes.set(chunk, offset);
+    offset += chunk.byteLength;
+  }
+
+  return bytes;
+}
+
 export interface ZipSubtitleEntry {
   readonly name: string;
   readonly compressionMethod: number;
@@ -26,7 +62,8 @@ export function isSafeZipEntryPath(entryName: string): boolean {
     return false;
   }
   const normalized = entryName.replace(/\\/g, '/');
-  if (normalized.startsWith('/') || normalized.includes('../') || normalized.endsWith('/..') || normalized === '..') {
+  if (normalized.includes(':') || normalized.startsWith('/')
+      || normalized.includes('../') || normalized.endsWith('/..') || normalized === '..') {
     return false;
   }
   if (normalized.toLowerCase().endsWith('.zip')) {
@@ -147,6 +184,10 @@ export function extractSubtitleFromZipBytes(
   const nameLen = readUInt16LE(zipBytes, lfh + 26);
   const extraLen = readUInt16LE(zipBytes, lfh + 28);
   const dataStart = lfh + 30 + nameLen + extraLen;
+  if (dataStart + target.compressedSize > zipBytes.length
+      || (target.compressionMethod === 0 && target.uncompressedSize !== target.compressedSize)) {
+    throw new Error('Invalid ZIP entry size');
+  }
   const rawPayload = zipBytes.subarray(dataStart, dataStart + target.compressedSize);
 
   if (target.compressionMethod === 0) {

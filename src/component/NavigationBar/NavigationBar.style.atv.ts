@@ -90,7 +90,7 @@ export const componentStyles = ({ scale, colors, text }: Theme) => ({
     color: colors.textSecondary,
   },
   profileAvatarContainer: {
-    left: scale(-6),
+    alignSelf: 'center',
   },
   profileAvatar: {
     width: scale(32),

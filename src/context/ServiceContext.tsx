@@ -2,6 +2,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { airListCache } from 'Air/cache/listCache';
 import { validateMirrorForAuth } from 'Air/compliance/serviceRules';
 import { AIR_FEATURES } from 'Air/config/airConfig';
+import { requestGuard } from 'Air/network/requestGuard';
 import { DEFAULT_SERVICE, services } from 'Api/index';
 import { ApiInterface, ApiServiceType } from 'Api/type';
 import { t } from 'i18n/translate';
@@ -160,6 +161,7 @@ export const ServiceProvider = ({ children }: { children: ReactNode }) => {
     storage.getMiscStorage().remove(CREDENTIALS_STORAGE);
     storage.getMiscStorage().remove(NOTIFICATIONS_STORAGE);
     storage.getMiscStorage().remove(USER_DATA_STORAGE_CACHE);
+    requestGuard.reset();
     airListCache.clear();
   }, [currentService, removeProfile]);
 
@@ -190,6 +192,7 @@ export const ServiceProvider = ({ children }: { children: ReactNode }) => {
   const updateProvider = useCallback(async (value: string) => {
     const cleanedValue = value.replace(/\/+$/, '');
     currentService.setConfig('provider', cleanedValue);
+    requestGuard.reset();
     airListCache.clear();
   }, [currentService]);
 

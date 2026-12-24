@@ -28,14 +28,14 @@ data class LanBridgeSession(
  * Лёгкий локальный HTTP-сервер HDrezka Air (без внешних зависимостей, чистый ServerSocket).
  *
  * Поддерживает:
- * - QR-код для телефона: `http://<tv-ip>:<port>/?token=<one-time-token>` (вход в 1 шаг).
+ * - QR-код для телефона: `http://<tv-ip>:<port>/#k=<one-time-key>` (вход в 1 шаг).
  * - Короткий URL для ПК: `http://<tv-ip>:<port>` + одноразовый 6-значный PIN с экрана ТВ.
  * - Маршруты: `/api/login` (логин/пароль/зеркало), `/api/subtitles` (загрузка файла),
  *   `/api/handoff` (передача ссылки и точной секунды просмотра между браузером и ТВ).
  *
  * Безопасность:
  * - Запускается только по запросу пользователя и автоостанавливается через 5 минут.
- * - Лимит тела запроса 10 МБ, проверка расширений файлов, пароли не логируются.
+ * - Лимит тела запроса 5 МБ, проверка расширений файлов, пароли не логируются.
  */
 class AirLanHttpServer(
   private val context: Context,
@@ -51,6 +51,8 @@ class AirLanHttpServer(
     private val ALLOWED_EXTS = setOf(".srt", ".vtt", ".ass", ".ssa", ".ttml", ".zip")
   }
 
+  @Volatile private var login: LoginEnvelope? = null
+  @Volatile private var labels = "{}"
   private val random = SecureRandom()
   private val executor = Executors.newFixedThreadPool(4)
   private val scheduler = Executors.newSingleThreadScheduledExecutor()
@@ -68,15 +70,18 @@ class AirLanHttpServer(
   private var autoStopFuture: ScheduledFuture<*>? = null
 
   @Synchronized
-  fun start(mode: String = "login"): LanBridgeSession {
+  fun start(mode: String, strings: Map<String, String>): LanBridgeSession {
     stop()
 
-    val socket = ServerSocket(0)
+    require(mode in setOf("login", "handoff", "subtitles"))
+    labels = JSONObject(strings).toString().replace("<", "\\u003c")
+    val ip = detectLocalIpv4() ?: error("LAN_UNAVAILABLE")
+    val socket = ServerSocket(0, 8, java.net.InetAddress.getByName(ip))
     val port = socket.localPort
-    val ip = detectLocalIpv4() ?: "127.0.0.1"
     val tokenBytes = ByteArray(16).also { random.nextBytes(it) }
     val token = tokenBytes.joinToString("") { "%02x".format(it) }
-    val pin = "%06d".format(random.nextInt(1_000_000))
+    val pin = random.nextInt(1_000_000).toString().padStart(6, '0')
+    login = if (mode == "login") LoginEnvelope(tokenBytes, pin) else null
 
     serverSocket = socket
     activeMode = mode
@@ -84,13 +89,13 @@ class AirLanHttpServer(
     activePin = pin
     failedAuthAttempts = 0
 
-    autoStopFuture = scheduler.schedule({ stop() }, AUTO_STOP_MINUTES, TimeUnit.MINUTES)
+    autoStopFuture = scheduler.schedule({ stopSession(socket) }, AUTO_STOP_MINUTES, TimeUnit.MINUTES)
 
     executor.execute {
       while (!socket.isClosed) {
         try {
           val client = socket.accept()
-          executor.execute { handleClient(client, mode) }
+          executor.execute { runCatching { handleClient(client, socket, mode) } }
         } catch (_: Exception) {
           break
         }
@@ -98,7 +103,7 @@ class AirLanHttpServer(
     }
 
     val shortUrl = "http://$ip:$port"
-    val qrUrl = "$shortUrl/?mode=$mode&token=$token"
+    val qrUrl = "$shortUrl/#k=$token"
 
     return LanBridgeSession(
       host = ip,
@@ -111,9 +116,15 @@ class AirLanHttpServer(
   }
 
   @Synchronized
+  private fun stopSession(owner: ServerSocket) {
+    if (serverSocket === owner) stop()
+  }
+
+  @Synchronized
   fun stop() {
     autoStopFuture?.cancel(false)
     autoStopFuture = null
+    login = null
     activeMode = ""
     activeToken = ""
     activePin = ""
@@ -147,7 +158,7 @@ class AirLanHttpServer(
     }
   }
 
-  private fun handleClient(socket: Socket, defaultMode: String) {
+  private fun handleClient(socket: Socket, owner: ServerSocket, defaultMode: String) {
     socket.use { s ->
       s.soTimeout = 15_000
       val input = BufferedInputStream(s.getInputStream())
@@ -158,10 +169,11 @@ class AirLanHttpServer(
       val method = parts[0].uppercase()
       val fullPath = parts[1]
       val path = fullPath.substringBefore("?")
-      val query = parseQuery(fullPath.substringAfter("?", ""))
+      if (serverSocket !== owner) return
 
       val headers = mutableMapOf<String, String>()
       while (true) {
+        if (headers.size > 64) return
         val line = readLine(input) ?: break
         if (line.isEmpty()) break
         val idx = line.indexOf(':')
@@ -170,10 +182,13 @@ class AirLanHttpServer(
         }
       }
 
-      if (method == "GET" && (path == "/" || path == "/login" || path == "/subtitles" || path == "/handoff")) {
-        val tokenInQuery = query["token"] ?: ""
-        val mode = query["mode"] ?: defaultMode
-        sendResponse(s, 200, "text/html; charset=utf-8", buildHtmlPage(mode, tokenInQuery))
+      if (method == "GET" && path in setOf("/forge.min.js", "/air-login.js")) {
+        val script = context.assets.open(path.drop(1)).bufferedReader().use { it.readText() }
+        sendResponse(s, 200, "application/javascript", script)
+        return
+      }
+      if (method == "GET" && path in setOf("/", "/login", "/subtitles", "/handoff")) {
+        sendResponse(s, 200, "text/html; charset=utf-8", buildHtmlPage(defaultMode))
         return
       }
 
@@ -199,30 +214,31 @@ class AirLanHttpServer(
         }
 
         val body = readExactBytes(input, contentLength)
-        val authHeaderToken = headers["x-air-token"] ?: query["token"] ?: ""
-        val authHeaderPin = headers["x-air-pin"] ?: query["pin"] ?: ""
-
-        if (!isAuthorized(authHeaderToken, authHeaderPin)) {
-          failedAuthAttempts += 1
-          if (failedAuthAttempts >= MAX_AUTH_FAILURES) {
-            scheduler.schedule({ stop() }, 100, TimeUnit.MILLISECONDS)
-          }
-          sendResponse(s, 403, "application/json", """{"ok":false,"error":"Invalid token or PIN"}""")
-          return
-        }
-
-        when (path) {
-          "/api/login" -> {
-            val json = JSONObject(String(body, Charsets.UTF_8))
-            val username = json.optString("username", "").trim()
-            val mirror = json.optString("mirror", "").trim()
-            // P0 security: пароль не принимается по открытому HTTP — передаются только зеркало и логин.
+        if (serverSocket !== owner) return
+        if (path == "/api/login") {
+          val session = login ?: return
+          val json = runCatching { session.open(body) }.getOrNull()
+          synchronized(this) {
+            if (owner !== serverSocket || login !== session) return
+            if (json == null) {
+              reject(s, owner)
+              return
+            }
+            login = null
             activeToken = ""
             activePin = ""
-            onLoginReceived(username, "", mirror)
-            sendResponse(s, 200, "application/json", """{"ok":true}""")
-            scheduler.schedule({ stop() }, 1, TimeUnit.SECONDS)
+            activeMode = ""
+            onLoginReceived(json.getString("username").trim(), json.getString("password"), json.getString("mirror"))
+            stopSession(owner)
           }
+          sendResponse(s, 200, "application/json", """{"ok":true}""")
+          return
+        }
+        if (!isAuthorized(headers["x-air-token"].orEmpty(), headers["x-air-pin"].orEmpty())) {
+          reject(s, owner)
+          return
+        }
+        when (path) {
           "/api/subtitles" -> {
             val rawName = URLDecoder.decode(headers["x-air-filename"] ?: "subtitle.srt", "UTF-8")
             val safeName = File(rawName).name.replace(Regex("[^a-zA-Z0-9._\\-а-яА-ЯёЁ ]"), "_")
@@ -254,6 +270,13 @@ class AirLanHttpServer(
     }
   }
 
+  @Synchronized
+  private fun reject(socket: Socket, owner: ServerSocket) {
+    if (serverSocket !== owner) return
+    if (++failedAuthAttempts >= MAX_AUTH_FAILURES) stopSession(owner)
+    sendResponse(socket, 403, "application/json", """{"ok":false}""")
+  }
+
   private fun isAuthorized(token: String, pin: String): Boolean {
     if (activeToken.isEmpty()) return false
     return (token.isNotEmpty() && token == activeToken) || (pin.isNotEmpty() && pin == activePin)
@@ -270,6 +293,7 @@ class AirLanHttpServer(
         val len = if (prev == '\r'.code && bytes.isNotEmpty()) bytes.size - 1 else bytes.size
         return String(bytes, 0, len, Charsets.UTF_8)
       }
+      if (out.size() > 8192) return null
       out.write(b)
       prev = b
     }
@@ -280,20 +304,10 @@ class AirLanHttpServer(
     var offset = 0
     while (offset < length) {
       val read = input.read(buf, offset, length - offset)
-      if (read <= 0) break
+      if (read <= 0) throw java.io.EOFException()
       offset += read
     }
     return buf
-  }
-
-  private fun parseQuery(qs: String): Map<String, String> {
-    if (qs.isBlank()) return emptyMap()
-    return qs.split("&").mapNotNull { pair ->
-      val idx = pair.indexOf('=')
-      if (idx <= 0) null
-      else URLDecoder.decode(pair.substring(0, idx), "UTF-8") to
-        URLDecoder.decode(pair.substring(idx + 1), "UTF-8")
-    }.toMap()
   }
 
   private fun sendResponse(socket: Socket, code: Int, contentType: String, body: String) {
@@ -301,6 +315,9 @@ class AirLanHttpServer(
     val header = "HTTP/1.1 $code OK\r\n" +
       "Content-Type: $contentType\r\n" +
       "Content-Length: ${bytes.size}\r\n" +
+      "Cache-Control: no-store\r\n" +
+      "Referrer-Policy: no-referrer\r\n" +
+      "X-Frame-Options: DENY\r\n" +
       "Connection: close\r\n\r\n"
     socket.getOutputStream().apply {
       write(header.toByteArray(Charsets.UTF_8))
@@ -311,25 +328,18 @@ class AirLanHttpServer(
 
   private fun detectLocalIpv4(): String? {
     val interfaces = NetworkInterface.getNetworkInterfaces() ?: return null
-    for (ni in interfaces) {
-      if (!ni.isUp || ni.isLoopback) continue
-      for (addr in ni.inetAddresses) {
-        if (addr is Inet4Address && !addr.isLoopbackAddress) {
-          return addr.hostAddress
-        }
-      }
-    }
-    return null
+    return interfaces.toList().filter { it.isUp && !it.isLoopback }
+      .sortedBy { if (it.name.startsWith("wlan") || it.name.startsWith("eth")) 0 else 1 }
+      .flatMap { it.inetAddresses.toList() }
+      .firstOrNull { it is Inet4Address && it.isSiteLocalAddress }?.hostAddress
   }
 
-  private fun buildHtmlPage(mode: String, tokenInQuery: String): String {
-    val pinBlock = if (tokenInQuery.isEmpty()) {
-      """<label>PIN-код с экрана ТВ (6 цифр)</label><input id="pin" maxlength="6" placeholder="123456" inputmode="numeric"/>"""
-    } else ""
-
+  private fun buildHtmlPage(mode: String): String {
+    val scripts = if (mode == "login")
+      """<script src="/forge.min.js"></script><script src="/air-login.js"></script>""" else ""
     return """<!DOCTYPE html>
 <html lang="ru"><head><meta charset="utf-8"/><meta name="viewport" content="width=device-width,initial-scale=1"/>
-<title>HDrezka Air — Локальное подключение</title>
+<title>HDrezka Air</title>
 <style>
 body{font-family:system-ui,sans-serif;background:#0e0f12;color:#f3f4f6;margin:0;padding:24px;display:flex;justify-content:center}
 .card{width:100%;max-width:440px;background:#181a20;border:1px solid #2b2f3a;border-radius:14px;padding:20px}
@@ -339,44 +349,65 @@ button{margin-top:16px;background:linear-gradient(115deg,#fb531e 0%,#f33757 100%
 .status{margin-top:12px;font-size:14px;color:#34d399}
 </style></head><body><div class="card">
 <h1>HDrezka Air (LAN)</h1>
-$pinBlock
 <div id="app"></div><div id="status" class="status"></div>
-</div><script>
-const token = ${JSONObject.quote(tokenInQuery)};
-const mode = ${JSONObject.quote(mode)};
-const authHeaders = () => {
-  const h = {};
-  if (token) h['X-Air-Token'] = token;
-  const pinEl = document.getElementById('pin');
-  if (pinEl && pinEl.value) h['X-Air-Pin'] = pinEl.value.trim();
-  return h;
-};
+</div>$scripts<script>
+const l = $labels;
+document.documentElement.lang = l.lang;
+const token = new URLSearchParams(location.hash.slice(1)).get('k') || '';
+history.replaceState(null, '', '/');
+const mode = '${mode}';
 const app = document.getElementById('app');
 const st = document.getElementById('status');
-if (mode === 'subtitles') {
-  app.innerHTML = '<label>Файл субтитров (.srt, .vtt, .ass, .ssa, .zip)</label><input id="file" type="file" accept=".srt,.vtt,.ass,.ssa,.ttml,.zip"/><button id="send">Отправить на ТВ</button>';
-  document.getElementById('send').onclick = async () => {
-    const f = document.getElementById('file').files[0];
-    if (!f) return;
-    const r = await fetch('/api/subtitles', { method:'POST', headers:{...authHeaders(),'X-Air-Filename':encodeURIComponent(f.name)}, body:f });
-    st.textContent = r.ok ? 'Субтитры отправлены на ТВ!' : 'Ошибка отправки (проверьте PIN и формат).';
-  };
-} else if (mode === 'handoff') {
-  app.innerHTML = '<label>Ссылка на фильм/сериал</label><input id="url" placeholder="https://..."/><label>Отметка времени (сек или мм:сс)</label><input id="pos" placeholder="05:30 или 330"/><button id="send">Продолжить на ТВ</button>';
-  document.getElementById('send').onclick = async () => {
-    const raw = (document.getElementById('pos').value || '0').trim();
-    const parts = raw.split(':').map(Number);
-    const sec = parts.length === 2 ? (parts[0]*60 + parts[1]) : parts.length === 3 ? (parts[0]*3600 + parts[1]*60 + parts[2]) : (Number(raw) || 0);
-    const r = await fetch('/api/handoff', { method:'POST', headers:{...authHeaders(),'Content-Type':'application/json'}, body:JSON.stringify({url:document.getElementById('url').value,positionSec:sec}) });
-    st.textContent = r.ok ? 'Отправлено на ТВ! Открываю на ' + sec + ' сек...' : 'Ошибка (проверьте PIN-код).';
-  };
-} else {
-  app.innerHTML = '<label>Логин / Email</label><input id="user" autocomplete="username"/><label>Зеркало HTTPS (опционально)</label><input id="mirror" placeholder="https://..."/><p style="font-size:12px;color:#9ca3af;margin-top:8px">Для безопасности пароль не передаётся по HTTP — введите его на экране ТВ после отправки.</p><button id="send">Отправить на ТВ</button>';
-  document.getElementById('send').onclick = async () => {
-    const r = await fetch('/api/login', { method:'POST', headers:{...authHeaders(),'Content-Type':'application/json'}, body:JSON.stringify({username:document.getElementById('user').value,mirror:document.getElementById('mirror').value}) });
-    st.textContent = r.ok ? 'Логин и зеркало отправлены на ТВ! Введите пароль на ТВ.' : 'Ошибка (проверьте PIN-код или обновите QR на ТВ).';
-  };
+function field(id,type='text') {
+  const label = document.createElement('label');
+  label.textContent = l[id];
+  const el = document.createElement('input');
+  el.type = type;
+  el.autocomplete = 'off';
+  app.append(label,el);
+  return el;
 }
+const pin = token ? null : field('pin','password');
+const login = mode === 'login';
+const user = login && field('user');
+const password = login && field('password','password');
+const mirror = login && field('mirror','url');
+const file = mode === 'subtitles' && field('file','file');
+const url = mode === 'handoff' && field('url','url');
+const pos = url && field('pos');
+const send = document.createElement('button');
+send.textContent = l.send;
+app.append(send);
+if (login) st.textContent = l.trust;
+send.onclick = async () => {
+  send.disabled = true;
+  try {
+    const headers = {};
+    let body;
+    if (login) {
+      body = sealLogin({username:user.value.trim(),password:password.value,mirror:mirror.value.trim(),
+        pin:pin ? pin.value : ''}, token, ${JSONObject.quote(login?.pem.orEmpty())});
+      password.value = '';
+    } else {
+      if (token) headers['X-Air-Token'] = token;
+      else headers['X-Air-Pin'] = pin.value;
+      if (file) {
+        body = file.files[0];
+        headers['X-Air-Filename'] = encodeURIComponent(body.name);
+      } else {
+        const sec = pos.value.split(':').reduce((n,x) => n*60+Number(x),0);
+        if (!Number.isFinite(sec) || sec < 0 || sec > 86400) throw Error();
+        body = JSON.stringify({url:url.value,positionSec:sec});
+      }
+    }
+    const result = await fetch('/api/'+mode,{method:'POST',headers,body});
+    if (!result.ok) throw Error();
+    st.textContent = l.sent;
+  } catch {
+    st.textContent = l.failed;
+    send.disabled = false;
+  }
+};
 </script></body></html>"""
   }
 }
